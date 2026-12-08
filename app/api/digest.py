@@ -81,6 +81,7 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
         "generated_at": iso(now),
         "mantra": lines.get("mantra"),
         "vision": lines.get("vision"),
+        "focus": lines.get("focus"),
         "why": read_why_from_vault(vault_path),
         "identity": read_identity(vault_path),
         "plan": read_plan_from_vault(vault_path, today),

@@ -160,6 +160,7 @@ struct Digest: Codable, Equatable {
     var generatedAt: String?
     var mantra: String?
     var vision: String?
+    var focus: String?  // "a | b", ordered, from _meta/digest-lines.md
     var why: DigestWhy?
     var identity: [String]?  // optional so an older agent still decodes
     var plan: DigestPlan?

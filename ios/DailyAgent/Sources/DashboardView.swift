@@ -36,6 +36,7 @@ struct DashboardView: View {
                     Text(state.today == nil ? state.waitingText : "nothing due. a good day for deep work.")
                         .font(.geist(size: 13)).foregroundStyle(Theme.secondary).card().reveal(2)
                 }
+                focus.reveal(3)
                 plan.reveal(3)
                 HStack(alignment: .top, spacing: 8) {
                     RepsCard()
@@ -67,6 +68,21 @@ struct DashboardView: View {
     private var eodSection: some View {
         if let e = state.eod, !e.answered {
             if checkinDue(Date(), answered: false) || eodForced { EodCard(eod: e) }
+        }
+    }
+
+    /// What moves the needle right now, in order, from the vault's FOCUS line.
+    @ViewBuilder
+    private var focus: some View {
+        let items = (state.digest?.focus ?? "").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                cardHead("focus", "")
+                ForEach(Array(items.enumerated()), id: \.offset) { i, t in
+                    Text("\(i + 1). \(t)").font(.geist(size: 15.5)).foregroundStyle(i == 0 ? Theme.title : Theme.secondary)
+                }
+            }
+            .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
         }
     }
 
@@ -103,7 +119,7 @@ struct DashboardView: View {
         .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 8, trailing: 16))
     }
 
-    /// One quiet line: log today, sync issues (opens settings), and when it last updated.
+    /// One quiet line: log today, notices (opens settings), and when it last updated.
     private var footer: some View {
         let showLog = state.eod.map { !$0.answered } == true && !eodForced && !checkinDue(Date(), answered: false)
         let issues = state.syncLines.count
@@ -114,7 +130,8 @@ struct DashboardView: View {
                     Text("·")
                 }
                 if issues > 0 {
-                    Button("\(issues) sync \(issues == 1 ? "issue" : "issues")") { state.jumpTo = .settings }.foregroundStyle(Theme.accent)
+                    // not all of these are sync failures (review flags, hidden overdue items too), say "notice" not "sync issue"
+                    Button("\(issues) \(issues == 1 ? "notice" : "notices")") { state.jumpTo = .settings }.foregroundStyle(Theme.accent)
                     Text("·")
                 }
                 if let at = state.lastUpdated { Text((state.offline ? "offline, " : "updated ") + timeText(at)) }
@@ -269,6 +286,7 @@ struct HeroCard: View {
 struct RepsCard: View {
     @EnvironmentObject var state: AppState
     @State private var adding = false
+    @State private var editing: GoalItem?
     @State private var removing: GoalItem?
     private var inputs: [GoalItem] { state.goals.filter(\.isInput) }
     private let colors = [Theme.goal, Theme.goal2, Theme.goal3]
@@ -293,6 +311,7 @@ struct RepsCard: View {
                     .accessibilityLabel(done ? "undo \(g.name)" : "log \(g.name)")
                     .contextMenu {
                         Button("take one off", systemImage: "minus") { Task { await state.logInput(g, count: (g.today ?? 0) - 1) } }
+                        Button("edit", systemImage: "pencil") { editing = g }
                         Button("remove", systemImage: "trash", role: .destructive) { removing = g }
                     }
                 }
@@ -311,6 +330,7 @@ struct RepsCard: View {
         .card(spacing: 8)
         .frame(maxHeight: .infinity)
         .sheet(isPresented: $adding) { GoalSheet().environmentObject(state) }
+        .sheet(item: $editing) { g in GoalSheet(editing: g, kind: g.kind).environmentObject(state) }
         .confirmationDialog("remove \(removing?.name ?? "")? its history is kept.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("remove", role: .destructive) { if let g = removing { Task { await state.deleteGoal(g.id) } } }
         }
@@ -499,6 +519,7 @@ struct MailboxSection: View {
 struct GoalSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
+    var editing: GoalItem? = nil
     @State var kind = "input"
     @State private var name = ""
     @State private var unit = ""
@@ -515,22 +536,25 @@ struct GoalSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                sheetTitle(kind == "input" ? "New rep" : "New outcome").contentTransition(.opacity)
-                Picker("", selection: $kind.animation(Theme.spring)) {
-                    Text("reps a day").tag("input"); Text("total to reach").tag("outcome")
-                }.pickerStyle(.segmented)
-                Text(kind == "input"
-                     ? "something you control, counted daily. ask: how many reps would make missing the result unreasonable?"
-                     : "the result you want. it sits in the mailbox, you update it now and then.")
-                    .font(.geist(size: 13)).foregroundStyle(Theme.secondary)
-                if kind == "input" {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(suggestions, id: \.0) { s in
-                                Button { name = s.0; unit = s.1 } label: {
-                                    Text(s.0).font(.geist(size: 13)).foregroundStyle(Theme.body)
-                                        .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule())
-                                }.buttonStyle(PressStyle())
+                sheetTitle(editing != nil ? "Edit \(kind == "input" ? "rep" : "outcome")"
+                           : kind == "input" ? "New rep" : "New outcome").contentTransition(.opacity)
+                if editing == nil {
+                    Picker("", selection: $kind.animation(Theme.spring)) {
+                        Text("reps a day").tag("input"); Text("total to reach").tag("outcome")
+                    }.pickerStyle(.segmented)
+                    Text(kind == "input"
+                         ? "something you control, counted daily. ask: how many reps would make missing the result unreasonable?"
+                         : "the result you want. it sits in the mailbox, you update it now and then.")
+                        .font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+                    if kind == "input" {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(suggestions, id: \.0) { s in
+                                    Button { name = s.0; unit = s.1 } label: {
+                                        Text(s.0).font(.geist(size: 13)).foregroundStyle(Theme.body)
+                                            .padding(.horizontal, 14).frame(minHeight: 36).glass(Capsule())
+                                    }.buttonStyle(PressStyle())
+                                }
                             }
                         }
                     }
@@ -542,11 +566,20 @@ struct GoalSheet: View {
                 }
                 if kind == "outcome" { input("where you are now", $current, numbers: true) }
                 PillButton(label: saving ? "saving" : "save", primary: true, enabled: canSave, feedback: .success) { save() }
+                if let g = editing {
+                    PillButton(label: "remove", feedback: .warning) { dismiss(); Task { await state.deleteGoal(g.id) } }
+                }
             }
             .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
         }
         .sheetChrome([.large])
-        .onAppear { nameFocused = true }
+        .onAppear {
+            if let g = editing {
+                kind = g.kind; name = g.name; unit = g.unit
+                target = String(g.target); current = String(g.current ?? 0)
+            }
+            nameFocused = true
+        }
     }
 
     private func input(_ prompt: String, _ text: Binding<String>, numbers: Bool = false) -> some View {
@@ -560,8 +593,18 @@ struct GoalSheet: View {
     private func save() {
         guard let t = targetValue, canSave else { return }
         saving = true
-        var body: [String: Any] = ["name": String(name.trimmingCharacters(in: .whitespaces).prefix(60)), "kind": kind,
-                                   "unit": String(unit.prefix(20)), "target": t]
+        let trimmedName = String(name.trimmingCharacters(in: .whitespaces).prefix(60))
+        if let g = editing {
+            // the backend's PATCH only takes name, target, current, unit and kind don't change after creation
+            var body: [String: Any] = ["name": trimmedName, "target": t]
+            if kind == "outcome", let c = Int(current.filter(\.isNumber)) { body["current"] = c }
+            Task {
+                await state.updateGoal(g.id, body)
+                dismiss(); saving = false
+            }
+            return
+        }
+        var body: [String: Any] = ["name": trimmedName, "kind": kind, "unit": String(unit.prefix(20)), "target": t]
         if kind == "outcome", let c = Int(current.filter(\.isNumber)) { body["current"] = c }
         Task {
             if await state.addGoal(body) { dismiss() }
