@@ -2,7 +2,7 @@
   <img src="docs/img/logo.png" width="96" alt="js ai logo">
   <h1>js ai</h1>
   <p><b>open it in the morning. see the one thing to do first today.</b></p>
-  <p>js ai reads my calendar, school portal, notes, email and bank accounts, then ranks what matters. nearest real deadline wins. it can only read: it can't send email, edit the calendar or move money.</p>
+  <p>js ai pulls my calendar, school portal, notes, email and bank accounts into one ranked answer: the next move toward my goals. nearest real deadline wins, spending stays on budget, daily reps keep the streak alive.</p>
 </div>
 
 <p align="center">
@@ -15,7 +15,7 @@
 ## what it does
 
 - **today.** pulls every deadline into one ranked list and puts #1 on top with why (due tomorrow, at risk, high effort) and a suggested block from your free time. start the block or snooze it in one tap.
-- **calendar.** month grid shaded by how busy each day is, outlines on days with something due, and the day's agenda underneath. tasks you add stay in the agent, never written back to google.
+- **calendar.** month grid shaded by how busy each day is, outlines on days with something due, and the day's agenda underneath. tasks you add stay private in the agent.
 - **agent.** ask anything and get answers from your notes, deadlines and schedule, with sources. homework mode picks a course and answers only from your school notes.
 - **money.** spending over time, where it went, budgets, recurring charges and savings goals, from your linked banks.
 - **follow through.** a morning check-in (obstacle and an if-then plan), daily reps with streaks, and a 9 pm "did #1 happen?" check.
@@ -24,7 +24,7 @@
 
 - **backend:** python, fastapi, sqlalchemy and alembic. sources sync on a schedule: google calendar, gmail, the school portal feed, an obsidian vault and plaid.
 - **priority engine:** deterministic ranking by deadline, effort and importance. the llm only writes the one paragraph explaining why. it never picks the order.
-- **write protection:** every source is read only, enforced by an allowlist and covered by tests. the agent can't send email, edit the calendar or move money.
+- **your accounts stay yours:** every source is read only, enforced by an allowlist and covered by tests.
 - **iphone app:** swiftui, talks only to the agent's api. address and token live in the keychain.
 
 ## run it
