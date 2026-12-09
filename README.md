@@ -2,7 +2,7 @@
   <img src="docs/img/logo.png" width="96" alt="js ai logo">
   <h1>js ai</h1>
   <p><b>open it in the morning. see the one thing to do first today.</b></p>
-  <p>js ai pulls my calendar, school portal, notes, email and bank accounts into one ranked answer: the next move toward my goals. nearest real deadline wins, spending stays on budget, daily reps keep the streak alive.</p>
+  <p>js ai reads my calendar, school portal, notes, email and bank accounts and tells me the one thing to do first today. nearest real deadline wins. it keeps my budget and daily reps in view too.</p>
 </div>
 
 <p align="center">
