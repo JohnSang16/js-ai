@@ -8,7 +8,7 @@
   <img src="docs/img/dashboard.png" width="200" alt="today: the top task with its due time and a suggested work block, focus line, plan and daily reps">
   <img src="docs/img/calendar.png" width="200" alt="calendar: month grid shaded by how busy each day is, with the day's agenda below">
   <img src="docs/img/agent.png" width="200" alt="agent: ask anything about your notes, deadlines and schedule, or switch to homework mode">
-  <img src="docs/img/money.png" width="200" alt="money: spending over the last 30 days and where it went by category">
+  <img src="docs/img/money.png" width="200" alt="money: budgets left this month and savings goals, including a $606k dream goal">
 </p>
 <p align="center"><sub>screenshots use made up demo data.</sub></p>
 
