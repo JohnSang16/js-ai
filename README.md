@@ -10,7 +10,6 @@
   <img src="docs/img/agent.png" width="200" alt="agent: ask anything about your notes, deadlines and schedule, or switch to homework mode">
   <img src="docs/img/money-overview.png" width="200" alt="money: spending over the last 30 days and where it went by category">
 </p>
-<p align="center"><sub>screenshots use made up demo data.</sub></p>
 
 ## what it does
 
