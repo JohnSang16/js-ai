@@ -1,5 +1,6 @@
 <div align="center">
-  <h1>daily agent</h1>
+  <img src="docs/img/logo.png" width="96" alt="js ai logo">
+  <h1>js ai</h1>
   <p><b>one answer every morning: what to do first today.</b></p>
   <p>a personal agent that reads my calendar, school portal, notes, email and bank accounts, then ranks what matters. nearest real deadline wins. read only by design.</p>
 </div>

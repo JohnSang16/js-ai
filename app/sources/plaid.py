@@ -20,7 +20,7 @@ class PlaidClient:
         extra = {"access_token": access_token} if access_token else {"products": ["transactions"]}
         j = self._post(
             "/link/token/create",
-            client_name="daily agent",
+            client_name="js ai",
             language="en",
             country_codes=["US"],
             user={"client_user_id": "1"},

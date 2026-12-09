@@ -1,4 +1,4 @@
-# Daily Agent: project instructions for Claude Code
+# js ai (formerly Daily Agent): project instructions for Claude Code
 
 ## What this project is
 A personal, single user backend written in Python. It reads my calendars, my Obsidian task notes, and my college email digest, then tells me what to focus on today. The nearest deadline wins. An iOS app, money tracking, and voice come later and are NOT part of the current work.
