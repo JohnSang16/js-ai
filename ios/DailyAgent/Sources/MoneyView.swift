@@ -295,6 +295,7 @@ struct Bar: View {
     var gold = false  // a full savings goal: gold with a light sweeping across it
     @State private var shown = false
     @State private var sweep = false
+    @State private var shine = false
     static let goldTint = Theme.pair(Theme.hex(0xe8c766), Theme.hex(0x9a7a12))
     var body: some View {
         GeometryReader { geo in
@@ -302,7 +303,17 @@ struct Bar: View {
                 Capsule().fill(Theme.track)
                 Capsule().fill(gold ? Self.goldTint : tint ?? (strong ? Theme.goal : Theme.goal2))
                     .frame(width: geo.size.width * (shown ? min(max(fraction, 0), 1) : 0))
-                    // a gold glow that breathes, instead of a light sweeping across
+                    .overlay {
+                        // a quick white shine running across, on top of the breathing glow
+                        if gold {
+                            LinearGradient(colors: [.clear, .white.opacity(0.8), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: geo.size.width * 0.3)
+                                .offset(x: shine ? geo.size.width : -geo.size.width)
+                                .onAppear { withAnimation(.easeInOut(duration: 0.9).delay(1.1).repeatForever(autoreverses: false)) { shine = true } }
+                        }
+                    }
+                    .clipShape(Capsule())
+                    // a gold glow that breathes
                     .brightness(gold && sweep ? 0.12 : 0)
                     .shadow(color: gold ? Self.goldTint.opacity(sweep ? 0.9 : 0.35) : .clear, radius: sweep ? 7 : 3)
                     .onAppear { withAnimation(.easeInOut(duration: 1.2).delay(1.1).repeatForever(autoreverses: true)) { sweep = true } }
