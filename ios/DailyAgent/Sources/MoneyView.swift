@@ -683,7 +683,8 @@ struct GoalsView: View {
         if let t = state.budgets.first(where: { $0.category == "TOTAL" }) { return t }
         guard !state.budgets.isEmpty else { return nil }
         return BudgetGoal(category: "TOTAL", limitCents: state.budgets.map(\.limitCents).reduce(0, +),
-                          spentCents: state.budgets.map(\.spentCents).reduce(0, +))
+                          // everything spent this month, not just the budgeted categories
+                          spentCents: state.summary?.thisMonth.spendCents ?? state.budgets.map(\.spentCents).reduce(0, +))
     }
 
     private func gauge(_ t: BudgetGoal) -> some View {
