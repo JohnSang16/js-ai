@@ -776,6 +776,7 @@ struct GoalsView: View {
                         }
                     }
             }
+        }
         .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
