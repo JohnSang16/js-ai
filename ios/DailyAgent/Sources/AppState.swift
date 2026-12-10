@@ -312,7 +312,7 @@ final class AppState: ObservableObject {
             async let s: MoneySummary = c.get("/money/summary", query: moneyQuery(dailyDays: 400, categoryDays: spendCategoryDays))
             async let b: [BudgetGoal] = c.get("/budgets")
             async let bk: Banks = c.get("/banks")
-            async let p: TxnPage = c.get("/transactions", query: [URLQueryItem(name: "limit", value: "100")])
+            async let p: TxnPage = c.get("/transactions", query: [URLQueryItem(name: "limit", value: "500")])
             async let r: Recurring = c.get("/money/recurring")
             async let inc: TxnPage = c.get("/transactions", query: [URLQueryItem(name: "kind", value: "income"),
                                                                      URLQueryItem(name: "limit", value: "500")])

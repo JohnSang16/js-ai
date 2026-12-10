@@ -520,7 +520,7 @@ struct ActivityView: View {
             balanceCard
             if let note = state.page?.note { Text(note).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             if let page = state.page {
-                let shown = page.transactions.filter { bank == nil || $0.bank == bank }
+                let shown = page.transactions.filter { (bank == nil || $0.bank == bank) && inRange($0) }
                 if shown.isEmpty { Text("nothing here yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary) }
                 ForEach(Array(groupByDay(shown, now: Date()).enumerated()), id: \.element.heading) { i, g in
                     VStack(alignment: .leading, spacing: 0) {
@@ -550,14 +550,17 @@ struct ActivityView: View {
 
     @State private var days = 30
 
+    private func inRange(_ t: Txn) -> Bool {
+        guard days > 0, let d = dueDate(t.date) else { return true }
+        return d > Calendar.current.date(byAdding: .day, value: -days, to: Date())!
+    }
+
     /// The picked bank's balance (owed shows negative), plus what went out of it in the range.
     /// ponytail: spend counts only the loaded page (last 100 txns), a server total if "all" runs short
     private var balanceCard: some View {
         let groups = groupBanks(state.banks?.accounts ?? []).filter { bank == nil || $0.bank == bank }
-        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? .distantPast
         let spent = (state.page?.transactions ?? [])
-            .filter { (bank == nil || $0.bank == bank) && $0.direction == "out" }
-            .filter { days == 0 || (dueDate($0.date).map { $0 > cutoff } ?? false) }
+            .filter { (bank == nil || $0.bank == bank) && $0.direction == "out" && inRange($0) }
             .compactMap { Double($0.amount.filter { $0.isNumber || $0 == "." }) }
             .reduce(0, +)
         return VStack(alignment: .leading, spacing: 10) {
