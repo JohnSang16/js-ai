@@ -658,14 +658,6 @@ struct GoalsView: View {
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
         .sheet(item: $editingGoal) { g in GoalTargetSheet(goal: g).environmentObject(state) }
-        .confirmationDialog("paid off your cards?", isPresented: Binding(get: { confirmPaid != nil }, set: { if !$0 { confirmPaid = nil } }),
-                            titleVisibility: .visible) {
-            Button("yes, paid it off") {
-                guard let g = confirmPaid else { return }
-                withAnimation(Theme.spring) { paidOwed = g.currentCents }
-                state.confetti += 1
-                state.celebrate("cards paid off.")
-            }
         }
     }
     @State private var editingGoal: MoneyGoal?
@@ -775,8 +767,15 @@ struct GoalsView: View {
                         if g.kind != "cards_owed" { editingGoal = g } else if !g.met && paidOwed != g.currentCents { confirmPaid = g }
                     }
                     .sensoryFeedback(.impact, trigger: (editingGoal?.id ?? "") + (confirmPaid?.id ?? ""))
+                    .confirmationDialog("paid off your cards?", isPresented: Binding(get: { confirmPaid?.id == g.id }, set: { if !$0 { confirmPaid = nil } }),
+                                        titleVisibility: .visible) {
+                        Button("yes, paid it off") {
+                            withAnimation(Theme.spring) { paidOwed = g.currentCents }
+                            state.confetti += 1
+                            state.celebrate("cards paid off.")
+                        }
+                    }
             }
-        }
         .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }
 
