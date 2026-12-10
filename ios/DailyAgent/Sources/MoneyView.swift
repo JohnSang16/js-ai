@@ -274,13 +274,25 @@ struct Bar: View {
     var tint: Color?
     var tick: Double?
     var height: CGFloat = 4
+    var gold = false  // a full savings goal: gold with a light sweeping across it
     @State private var shown = false
+    @State private var sweep = false
+    static let goldTint = Theme.pair(Theme.hex(0xe8c766), Theme.hex(0x9a7a12))
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track)
-                Capsule().fill(tint ?? (strong ? Theme.goal : Theme.goal2))
+                Capsule().fill(gold ? Self.goldTint : tint ?? (strong ? Theme.goal : Theme.goal2))
                     .frame(width: geo.size.width * (shown ? min(max(fraction, 0), 1) : 0))
+                    .overlay {
+                        if gold {
+                            LinearGradient(colors: [.clear, .white.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: geo.size.width * 0.35)
+                                .offset(x: sweep ? geo.size.width : -geo.size.width)
+                                .onAppear { withAnimation(.linear(duration: 1.8).delay(1.1).repeatForever(autoreverses: false)) { sweep = true } }
+                        }
+                    }
+                    .clipShape(Capsule())
                 if let tick {
                     Rectangle().fill(Theme.accent).frame(width: 1.5).offset(x: geo.size.width * min(max(tick, 0), 1))
                 }
@@ -662,7 +674,7 @@ struct GoalsView: View {
     @State private var editingGoal: MoneyGoal?
     @State private var confirmPaid: MoneyGoal?
     @AppStorage("cardsPaidOwed") private var paidOwed = -1
-    private let goalHit = Theme.pair(Theme.hex(0xe8c766), Theme.hex(0x9a7a12))  // soft gold
+    private let goalHit = Bar.goldTint  // soft gold
     private let goalBehind = Theme.pair(Theme.hex(0xa9b7cc), Theme.hex(0x4a5a72))  // muted slate
 
     private var cats: [String] { state.summary?.categories.map(\.category) ?? [] }
@@ -804,7 +816,7 @@ struct GoalsView: View {
                         .background(Capsule().fill(behind ? goalBehind.opacity(0.16) : Theme.card2))
                 }
             }
-            Bar(fraction: paid ? 1 : g.fraction, strong: true, tint: g.met && !cards ? goalHit : nil, tick: behind ? pace?.elapsed : nil)
+            Bar(fraction: paid ? 1 : g.fraction, strong: true, tick: behind ? pace?.elapsed : nil, gold: g.met || paid)
             Text(paid ? "paid, waiting on the bank to sync" : g.met ? (cards ? "clear" : "hit") : cards ? "hold once you've paid it off"
                  : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
                 .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
