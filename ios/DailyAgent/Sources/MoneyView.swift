@@ -272,7 +272,7 @@ struct SpendChart: View {
                             .stroke(Theme.hair, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
                     }
                     Text(axisDollars(v)).font(.geist(size: 10.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
-                        .fixedSize().position(x: w - 16, y: y - 8)
+                        .fixedSize().frame(width: 44, alignment: .leading).position(x: 22, y: y - 8)
                 }
             }
         }
