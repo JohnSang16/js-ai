@@ -671,7 +671,7 @@ struct GoalsView: View {
     @State private var editingGoal: MoneyGoal?
     @State private var confirmPaid: MoneyGoal?
     @AppStorage("cardsPaidOwed") private var paidOwed = -1
-    private let goalHit = Theme.pair(Theme.hex(0xd8c39a), Theme.hex(0x8a6d2f))  // soft gold
+    private let goalHit = Theme.pair(Theme.hex(0xd0c8a4), Theme.hex(0x7a703f))  // soft gold
     private let goalBehind = Theme.pair(Theme.hex(0xa9b7cc), Theme.hex(0x4a5a72))  // muted slate
 
     private var cats: [String] { state.summary?.categories.map(\.category) ?? [] }
@@ -794,6 +794,7 @@ struct GoalsView: View {
                         .foregroundStyle(goalHit)
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(Capsule().fill(goalHit.opacity(0.16)))
+                        .padding(.top, 4)
                 }
                 if let pace {
                     Text(pace.underCents > 0 ? "behind" : "on track").font(.geist(size: 11.5))
