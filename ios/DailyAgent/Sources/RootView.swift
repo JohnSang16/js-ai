@@ -32,6 +32,7 @@ struct RootView: View {
             .id(screen)
             if !keyboard { tabBar.transition(.opacity) }  // hidden while typing so it never rides up on the keyboard
         }
+        .overlay { Confetti(trigger: state.confetti).allowsHitTesting(false).ignoresSafeArea() }
         .overlay(alignment: .top) {
             if let t = state.toast {
                 WinToast(toast: t).padding(.top, 6)
@@ -150,5 +151,39 @@ struct WinToast: View {
         .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+/// A one shot burst of paper falling from the top, fired each time `trigger` changes.
+struct Confetti: View {
+    let trigger: Int
+    @State private var start: Date?
+    private let colors: [Color] = [.white, Theme.accent, Theme.goal2, .yellow, .mint]
+
+    var body: some View {
+        TimelineView(.animation(paused: start == nil)) { ctx in
+            Canvas { g, size in
+                guard let start else { return }
+                let t = ctx.date.timeIntervalSince(start)
+                for i in 0..<90 {
+                    let seed = Double(i) * 12.9898
+                    let fx = (sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1)
+                    let fv = (sin(seed * 1.7) * 9871.13).truncatingRemainder(dividingBy: 1)
+                    let x = size.width * (0.5 + fx * 0.6) + sin(t * 3 + seed) * 18
+                    let y = -20 + t * (220 + abs(fv) * 260) + 0.5 * 300 * t * t * 0.3
+                    guard y < size.height + 20 else { continue }
+                    var p = g
+                    p.translateBy(x: x, y: y)
+                    p.rotate(by: .radians(t * (4 + fv * 6) + seed))
+                    p.opacity = max(0, 1 - t / 3.2)
+                    p.fill(Path(CGRect(x: -4, y: -2, width: 8, height: 4)), with: .color(colors[i % colors.count]))
+                }
+            }
+        }
+        .onChange(of: trigger) { _, _ in
+            start = Date()
+            Task { try? await Task.sleep(nanoseconds: 3_300_000_000); start = nil }
+        }
+        .sensoryFeedback(.success, trigger: trigger)
     }
 }

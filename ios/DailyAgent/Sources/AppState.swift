@@ -30,7 +30,21 @@ final class AppState: ObservableObject {
     @Published var digest: Digest?
     @Published var summary: MoneySummary?
     @Published var budgets: [BudgetGoal] = []
-    @Published var moneyGoals: MoneyGoals?
+    @Published var moneyGoals: MoneyGoals? { didSet { celebrateNewGoals() } }
+    @Published var confetti = 0  // bumps fire a burst in RootView
+
+    /// The first sync that shows a goal hit throws confetti, once per goal ever.
+    private func celebrateNewGoals() {
+        guard let g = moneyGoals else { return }
+        let all = (g.stretch.map { [$0] } ?? []) + g.seasons.flatMap(\.goals)
+        var seen = Set(UserDefaults.standard.stringArray(forKey: "celebratedGoals") ?? [])
+        let fresh = all.filter { $0.met && $0.kind != "cards_owed" && !seen.contains($0.id) }
+        guard let first = fresh.first else { return }
+        fresh.forEach { seen.insert($0.id) }
+        UserDefaults.standard.set(Array(seen), forKey: "celebratedGoals")
+        confetti += 1
+        celebrate("\(first.name) goal hit.")
+    }
     @Published var moneyTab: MoneyTab = .overview
     @Published var flow: MoneyFlow?  // spec 23, follows spendDays
     @Published var spendDays = 30  // the overview's range: 7, 30, or 0 for all time

@@ -769,6 +769,13 @@ struct GoalsView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Text(g.name).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
+                if g.met && !cards {
+                    Label("hit", systemImage: "checkmark.seal.fill").font(.geist(size: 11.5, weight: .medium))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(LinearGradient(colors: [.mint, .yellow], startPoint: .leading, endPoint: .trailing)))
+                        .shadow(color: .mint.opacity(0.6), radius: 8)
+                }
                 if let pace {
                     Text(pace.underCents > 0 ? "behind" : "on track").font(.geist(size: 11.5))
                         .foregroundStyle(behind ? Theme.accent : Theme.secondary)
@@ -776,7 +783,8 @@ struct GoalsView: View {
                         .background(Capsule().fill(behind ? Theme.accent.opacity(0.14) : Theme.card2))
                 }
             }
-            Bar(fraction: g.fraction, strong: true, tick: behind ? pace?.elapsed : nil)
+            Bar(fraction: g.fraction, strong: true, tint: g.met && !cards ? .mint : nil, tick: behind ? pace?.elapsed : nil)
+                .shadow(color: g.met && !cards ? .mint.opacity(0.7) : .clear, radius: 6)
             Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
                  : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
                 .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
