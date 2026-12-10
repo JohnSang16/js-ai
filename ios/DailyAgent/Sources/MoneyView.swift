@@ -658,7 +658,6 @@ struct GoalsView: View {
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
         .sheet(item: $editingGoal) { g in GoalTargetSheet(goal: g).environmentObject(state) }
-        }
     }
     @State private var editingGoal: MoneyGoal?
     @State private var confirmPaid: MoneyGoal?
