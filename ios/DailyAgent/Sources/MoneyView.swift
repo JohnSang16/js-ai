@@ -353,6 +353,39 @@ struct BudgetSheet: View {
     }
 }
 
+/// Long press a savings goal to change its target.
+struct GoalTargetSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let goal: MoneyGoal
+    @State private var amount = ""
+    @FocusState private var focused: Bool
+
+    private var cents: Int? { Int(amount.filter(\.isNumber)).flatMap { $0 > 0 ? $0 * 100 : nil } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            sheetTitle("Edit goal")
+            Text(goal.name).font(.system(size: 18)).foregroundStyle(Theme.body)
+            sectionLabel("target, in dollars")
+            TextField("1000", text: $amount).font(.geist(size: 22)).foregroundStyle(Theme.title)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                .focused($focused)
+                .padding(.horizontal, 18).frame(minHeight: 48).glass(Capsule())
+            PillButton(label: "save", primary: true, enabled: cents != nil, feedback: .success) {
+                guard let c = cents else { return }
+                dismiss(); Task { await state.saveMoneyGoalTarget(goal, cents: c) }
+            }
+            Spacer()
+        }
+        .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
+        .sheetChrome([.medium, .large])
+        .onAppear { amount = String(goal.targetCents / 100); focused = true }
+    }
+}
+
 // MARK: banks and holdings
 
 struct BanksView: View {
@@ -484,6 +517,7 @@ struct ActivityView: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: bank)
+            balanceCard
             if let note = state.page?.note { Text(note).font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             if let page = state.page {
                 let shown = page.transactions.filter { bank == nil || $0.bank == bank }
@@ -512,6 +546,32 @@ struct ActivityView: View {
             }
         }
         .sheet(isPresented: $showBanks) { BanksSheet().environmentObject(state) }
+    }
+
+    @State private var days = 30
+
+    /// The picked bank's balance (owed shows negative), plus what went out of it in the range.
+    /// ponytail: spend counts only the loaded page (last 100 txns), a server total if "all" runs short
+    private var balanceCard: some View {
+        let groups = groupBanks(state.banks?.accounts ?? []).filter { bank == nil || $0.bank == bank }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? .distantPast
+        let spent = (state.page?.transactions ?? [])
+            .filter { (bank == nil || $0.bank == bank) && $0.direction == "out" }
+            .filter { days == 0 || (dueDate($0.date).map { $0 > cutoff } ?? false) }
+            .compactMap { Double($0.amount.filter { $0.isNumber || $0 == "." }) }
+            .reduce(0, +)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                sectionLabel(bank.map { "\($0.lowercased()) balance" } ?? "all banks")
+                Spacer()
+                RangePicker(days: $days)
+            }
+            Text(dollars(groups.map(\.totalCents).reduce(0, +))).font(.geist(size: 34, weight: .light)).monospacedDigit()
+                .foregroundStyle(Theme.title).contentTransition(.numericText())
+            Text("\(dollars(Int(spent * 100))) spent " + (days == 0 ? "all time" : "last \(days) days"))
+                .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+        }
+        .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
     }
 
     private func chip(_ text: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
@@ -594,7 +654,9 @@ struct GoalsView: View {
         }
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
+        .sheet(item: $editingGoal) { g in GoalTargetSheet(goal: g).environmentObject(state) }
     }
+    @State private var editingGoal: MoneyGoal?
 
     private var cats: [String] { state.summary?.categories.map(\.category) ?? [] }
     /// The overall budget: the TOTAL one if set, else every category added up.
@@ -671,7 +733,12 @@ struct GoalsView: View {
         let today = dayString(Date())
         let pick = min(season ?? seasons.firstIndex { $0.due >= today } ?? 0, max(seasons.count - 1, 0))
         let goals = (state.moneyGoals?.stretch.map { [$0] } ?? []) + (seasons.indices.contains(pick) ? seasons[pick].goals : [])
-        let saved = goals.filter { $0.kind != "cards_owed" && $0.kind != "income_since" }.map(\.currentCents).reduce(0, +)
+        // only this season's account goals, each account once: the stretch, net worth and
+        // invested goals overlap the same money, so adding them all inflated the total
+        var seen = Set<Int>()
+        let saved = (seasons.indices.contains(pick) ? seasons[pick].goals : [])
+            .filter { $0.kind == "account" && seen.insert($0.accountId ?? -1).inserted }
+            .map(\.currentCents).reduce(0, +)
         return VStack(alignment: .leading, spacing: 0) {
             cardHead("savings goals", goals.isEmpty ? "" : "\(dollars(saved)) saved").frame(minHeight: 40)
             if seasons.count > 1 {
@@ -680,7 +747,12 @@ struct GoalsView: View {
                     .padding(.bottom, 6)
             }
             if goals.isEmpty { Text("no goals yet.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.bottom, 10) }
-            ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in ListRow(first: i == 0) { goalRow(g) }.padding(.vertical, 6) }
+            ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in
+                ListRow(first: i == 0) { goalRow(g) }.padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture { if g.kind != "cards_owed" { editingGoal = g } }
+                    .sensoryFeedback(.impact, trigger: editingGoal?.id)
+            }
         }
         .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
     }

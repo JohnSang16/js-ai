@@ -339,6 +339,16 @@ final class AppState: ObservableObject {
         await call { c in moneyGoals = try await c.get("/money/goals") }
     }
 
+    /// PUT needs the whole goal, so send it back with only the target changed.
+    func saveMoneyGoalTarget(_ g: MoneyGoal, cents: Int) async {
+        var body: [String: Any] = ["name": g.name, "kind": g.kind, "target_cents": cents, "due": g.due]
+        if let a = g.accountId { body["account_id"] = a }
+        if let s = g.start { body["start"] = s }
+        if let f = g.floorCents, f < cents { body["floor_cents"] = f }
+        await call { c in try await c.send("PUT", "/money/goals/\(g.id)", json: body) }
+        await loadMoneyGoals()
+    }
+
     func openMoneyGoals() {
         moneyTab = .goals
         jumpTo = .money
