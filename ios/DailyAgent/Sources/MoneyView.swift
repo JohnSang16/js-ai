@@ -285,20 +285,15 @@ struct Bar: View {
                 Capsule().fill(Theme.track)
                 Capsule().fill(gold ? Self.goldTint : tint ?? (strong ? Theme.goal : Theme.goal2))
                     .frame(width: geo.size.width * (shown ? min(max(fraction, 0), 1) : 0))
-                    .overlay {
-                        if gold {
-                            LinearGradient(colors: [.clear, .white.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)
-                                .frame(width: geo.size.width * 0.35)
-                                .offset(x: sweep ? geo.size.width : -geo.size.width)
-                                .onAppear { withAnimation(.linear(duration: 1.8).delay(1.1).repeatForever(autoreverses: false)) { sweep = true } }
-                        }
-                    }
-                    .clipShape(Capsule())
+                    // a gold glow that breathes, instead of a light sweeping across
+                    .brightness(gold && sweep ? 0.12 : 0)
+                    .shadow(color: gold ? Self.goldTint.opacity(sweep ? 0.9 : 0.35) : .clear, radius: sweep ? 7 : 3)
+                    .onAppear { withAnimation(.easeInOut(duration: 1.2).delay(1.1).repeatForever(autoreverses: true)) { sweep = true } }
                 if let tick {
                     Rectangle().fill(Theme.accent).frame(width: 1.5).offset(x: geo.size.width * min(max(tick, 0), 1))
                 }
             }
-            .clipShape(Capsule())
+            .clipShape(Capsule().inset(by: gold ? -10 : 0))  // room for the glow
         }
         .frame(height: height)
         .animation(.easeOut(duration: 1.1), value: fraction)
