@@ -88,6 +88,10 @@ def _apply(db: Session, acct_ids: dict[str, int], res: dict, now: datetime) -> i
         row.direction = "in" if Decimal(str(t["amount"])) < 0 else "out"
         pfc = t.get("personal_finance_category") or {}
         row.category, row.category_detail = pfc.get("primary"), pfc.get("detailed")
+        # a bounced card payment comes back tagged as a fee, but it just undoes the payment,
+        # so file it with card payments and it nets out instead of reading as $400 of fees
+        if row.category == "BANK_FEES" and row.merchant.lower().startswith("returned payment"):
+            row.category, row.category_detail = "LOAN_PAYMENTS", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"
         row.pending, row.updated_at = bool(t.get("pending")), now
         logo = t.get("logo_url") or next(
             (c.get("logo_url") for c in t.get("counterparties") or [] if c.get("logo_url")), None
