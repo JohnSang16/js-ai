@@ -771,8 +771,10 @@ struct GoalsView: View {
             ForEach(Array(goals.enumerated()), id: \.element.id) { i, g in
                 ListRow(first: i == 0) { goalRow(g) }.padding(.vertical, 6)
                     .contentShape(Rectangle())
-                    .onLongPressGesture { if g.kind != "cards_owed" { editingGoal = g } }
-                    .sensoryFeedback(.impact, trigger: editingGoal?.id)
+                    .onLongPressGesture {
+                        if g.kind != "cards_owed" { editingGoal = g } else if !g.met && paidOwed != g.currentCents { confirmPaid = g }
+                    }
+                    .sensoryFeedback(.impact, trigger: (editingGoal?.id ?? "") + (confirmPaid?.id ?? ""))
             }
         }
         .card(padding: EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
@@ -804,13 +806,7 @@ struct GoalsView: View {
                 }
             }
             Bar(fraction: paid ? 1 : g.fraction, strong: true, tint: g.met && !cards ? goalHit : nil, tick: behind ? pace?.elapsed : nil)
-            if cards && !g.met && !paid {
-                Button { confirmPaid = g } label: {
-                    Text("i paid it off").font(.geist(size: 12.5, weight: .medium)).foregroundStyle(Theme.actInk)
-                        .padding(.horizontal, 12).frame(minHeight: 30).background(Capsule().fill(Theme.act))
-                }.buttonStyle(PressStyle())
-            }
-            Text(paid ? "paid, waiting on the bank to sync" : g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
+            Text(paid ? "paid, waiting on the bank to sync" : g.met ? (cards ? "clear" : "hit") : cards ? "hold once you've paid it off"
                  : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
                 .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
             if let p = pace, p.underCents > 0 {
