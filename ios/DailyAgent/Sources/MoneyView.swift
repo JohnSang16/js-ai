@@ -93,9 +93,10 @@ struct MoneyOverviewView: View {
             }
             SpendChart(now: split.now, before: split.before).frame(height: 144).padding(.top, 8)
             HStack(alignment: .firstTextBaseline) {
-                Text(axis[0]); Spacer(); Text(axis[1]); Spacer(); Text("today")
+                ForEach(Array(axis.enumerated()), id: \.offset) { _, a in Text(a); Spacer(minLength: 0) }
+                Text("today")
             }
-            .font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, -2)
+            .font(.geist(size: 10.5)).monospacedDigit().lineLimit(1).foregroundStyle(Theme.tertiary).padding(.top, -2)
             if !split.before.isEmpty {
                 HStack(spacing: 12) {
                     HStack(spacing: 5) { Capsule().fill(Theme.title).frame(width: 12, height: 2); Text("now") }
@@ -115,12 +116,12 @@ struct MoneyOverviewView: View {
         Array(cum.drop { $0 == 0 })
     }
 
-    /// Start and middle labels under the chart.
+    /// Six evenly spaced date labels under the chart; "today" makes the seventh.
     private func axis(_ s: MoneySummary, _ days: Int) -> [String] {
-        if days > 0 { return [axisDay(-(days - 1)), axisDay(-(days / 2))] }
+        if days > 0 { return (0..<6).map { axisDay(-(days - 1) + $0 * (days - 1) / 6) } }
         let pts = s.daily.drop { $0.cumulativeSpendCents == 0 }.map(\.date)
-        guard let first = pts.first else { return ["", ""] }
-        return [shortDue(first), shortDue(pts[pts.count / 2])]
+        guard !pts.isEmpty else { return [] }
+        return (0..<6).map { shortDue(pts[$0 * (pts.count - 1) / 6]) }
     }
 
     private func axisDay(_ off: Int) -> String {
