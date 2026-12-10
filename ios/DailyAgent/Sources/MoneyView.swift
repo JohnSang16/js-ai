@@ -228,6 +228,13 @@ struct MoneyOverviewView: View {
 }
 
 /// Cumulative spend, edge to edge: this period as a filled line, the one before dashed under it.
+/// $450, $1.2k, $12k: short enough to sit on the chart.
+func axisDollars(_ cents: Int) -> String {
+    let d = Double(cents) / 100
+    if d >= 1000 { return "$" + String(format: d >= 10_000 ? "%.0fk" : "%.1fk", d / 1000).replacingOccurrences(of: ".0k", with: "k") }
+    return "$\(Int(d.rounded()))"
+}
+
 struct SpendChart: View {
     let now: [Int]
     let before: [Int]
@@ -256,6 +263,16 @@ struct SpendChart: View {
                     let end = pt(now.count - 1, now.last ?? 0)
                     Circle().fill(Theme.title).overlay(Circle().stroke(Theme.bg, lineWidth: 2.5)).frame(width: 9, height: 9)
                         .position(end).opacity(Double(drawn))
+                }
+                // y axis: the most spent, half of it, and 0, with gridlines
+                ForEach([1.0, 0.5, 0.0], id: \.self) { f in
+                    let v = Int(top / 1.06 * f), y = 6 + h - h * CGFloat(Double(v) / top)
+                    if f > 0 {
+                        Path { p in p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: w, y: y)) }
+                            .stroke(Theme.hair, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+                    }
+                    Text(axisDollars(v)).font(.geist(size: 10.5)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                        .fixedSize().position(x: w - 16, y: y - 8)
                 }
             }
         }
