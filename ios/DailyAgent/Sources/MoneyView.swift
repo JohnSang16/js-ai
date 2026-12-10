@@ -658,8 +658,21 @@ struct GoalsView: View {
         .sheet(item: $editing) { g in BudgetSheet(existing: g, categories: cats).environmentObject(state) }
         .sheet(isPresented: $adding) { BudgetSheet(existing: nil, categories: cats).environmentObject(state) }
         .sheet(item: $editingGoal) { g in GoalTargetSheet(goal: g).environmentObject(state) }
+        .confirmationDialog("paid off your cards?", isPresented: Binding(get: { confirmPaid != nil }, set: { if !$0 { confirmPaid = nil } }),
+                            titleVisibility: .visible) {
+            Button("yes, paid it off") {
+                guard let g = confirmPaid else { return }
+                withAnimation(Theme.spring) { paidOwed = g.currentCents }
+                state.confetti += 1
+                state.celebrate("cards paid off.")
+            }
+        }
     }
     @State private var editingGoal: MoneyGoal?
+    @State private var confirmPaid: MoneyGoal?
+    @AppStorage("cardsPaidOwed") private var paidOwed = -1
+    private let goalHit = Theme.pair(Theme.hex(0xd8c39a), Theme.hex(0x8a6d2f))  // soft gold
+    private let goalBehind = Theme.pair(Theme.hex(0xa9b7cc), Theme.hex(0x4a5a72))  // muted slate
 
     private var cats: [String] { state.summary?.categories.map(\.category) ?? [] }
     /// The overall budget: the TOTAL one if set, else every category added up.
@@ -690,6 +703,11 @@ struct GoalsView: View {
                 Text("\(days) day\(days == 1 ? "" : "s") left" + (left > 0 ? " · about \(dollars(left / max(days, 1))) a day" : ""))
             }
             .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary).padding(.top, 18)
+            if let owed = state.summary?.holdings.creditOwedCents, owed > 0 {
+                Text("\(dollars(owed)) owed on cards, includes last month's buys")
+                    .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity)
         .card(padding: EdgeInsets(top: 20, leading: 16, bottom: 14, trailing: 16))
@@ -765,35 +783,41 @@ struct GoalsView: View {
         let cards = g.kind == "cards_owed"
         let pace = cards || g.met ? nil : goalPace(current: g.currentCents, target: g.targetCents, start: g.start.flatMap(dueDate), due: dueDate(g.due))
         let behind = (pace?.underCents ?? 0) > 0
+        // paid by hand: holds until the bank's balance changes, then the real number takes over
+        let paid = cards && paidOwed == g.currentCents
         Tile(symbol: goalIcon(g))
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Text(g.name).font(.geist(size: 15.5)).foregroundStyle(Theme.title).lineLimit(1)
                 if g.met && !cards {
                     Label("hit", systemImage: "checkmark.seal.fill").font(.geist(size: 11.5, weight: .medium))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(goalHit)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(LinearGradient(colors: [.mint, .yellow], startPoint: .leading, endPoint: .trailing)))
-                        .shadow(color: .mint.opacity(0.6), radius: 8)
+                        .background(Capsule().fill(goalHit.opacity(0.16)))
                 }
                 if let pace {
                     Text(pace.underCents > 0 ? "behind" : "on track").font(.geist(size: 11.5))
-                        .foregroundStyle(behind ? Theme.accent : Theme.secondary)
+                        .foregroundStyle(behind ? goalBehind : Theme.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Capsule().fill(behind ? Theme.accent.opacity(0.14) : Theme.card2))
+                        .background(Capsule().fill(behind ? goalBehind.opacity(0.16) : Theme.card2))
                 }
             }
-            Bar(fraction: g.fraction, strong: true, tint: g.met && !cards ? .mint : nil, tick: behind ? pace?.elapsed : nil)
-                .shadow(color: g.met && !cards ? .mint.opacity(0.7) : .clear, radius: 6)
-            Text(g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
+            Bar(fraction: paid ? 1 : g.fraction, strong: true, tint: g.met && !cards ? goalHit : nil, tick: behind ? pace?.elapsed : nil)
+            if cards && !g.met && !paid {
+                Button { confirmPaid = g } label: {
+                    Text("i paid it off").font(.geist(size: 12.5, weight: .medium)).foregroundStyle(Theme.actInk)
+                        .padding(.horizontal, 12).frame(minHeight: 30).background(Capsule().fill(Theme.act))
+                }.buttonStyle(PressStyle())
+            }
+            Text(paid ? "paid, waiting on the bank to sync" : g.met ? (cards ? "clear" : "hit") : cards ? "pay it off"
                  : "\(dollars(monthlyNeedCents(remaining: g.targetCents - g.currentCents, daysLeft: daysLeft(g.due)))) a month to hit it by \(shortDue(g.due))")
                 .font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
             if let p = pace, p.underCents > 0 {
-                Text("\(dollars(p.underCents)) under today's floor").font(.geist(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
+                Text("\(dollars(p.underCents)) under today's floor").font(.geist(size: 12, weight: .medium)).foregroundStyle(goalBehind)
             }
         }
         VStack(alignment: .trailing, spacing: 1) {
-            Text(dollars(g.currentCents) + (cards ? " owed" : "")).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
+            Text(dollars(paid ? 0 : g.currentCents) + (cards ? " owed" : "")).font(.geist(size: 15.5)).monospacedDigit().foregroundStyle(Theme.title)
             if !cards { Text("of \(dollars(g.targetCents))").font(.geist(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary) }
         }
         .frame(maxHeight: .infinity, alignment: .top).padding(.top, 2)
