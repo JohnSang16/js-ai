@@ -5,7 +5,6 @@ struct DashboardView: View {
     @State private var picked: RankedTask?
     @State private var eodForced = false
     @State private var outcomes = false
-    @State private var editingPlan = false
 
     private var title: String {
         let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = "EEEE"
@@ -62,7 +61,6 @@ struct DashboardView: View {
         .task { await state.loadMoneyGoals() }
         .sheet(item: $picked) { t in TaskSheet(task: t).environmentObject(state) }
         .sheet(isPresented: $outcomes) { OutcomesSheet().environmentObject(state) }
-        .sheet(isPresented: $editingPlan) { PlanSheet(items: state.digest?.plan?.items ?? []).environmentObject(state) }
     }
 
     /// Pops open by itself from 9 pm until answered. Before that, a quiet manual trigger.
@@ -92,10 +90,7 @@ struct DashboardView: View {
     private var plan: some View {
         let items = state.digest?.plan?.items ?? []
         return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                cardHead("today's plan", items.isEmpty ? "" : "\(items.filter(\.done).count) of \(items.count)")
-                Button("edit") { editingPlan = true }.font(.geist(size: 12)).foregroundStyle(Theme.secondary)
-            }.padding(.bottom, 2)
+            cardHead("today's plan", items.isEmpty ? "" : "\(items.filter(\.done).count) of \(items.count)").padding(.bottom, 2)
             if items.isEmpty {
                 Text(state.digest?.plan?.logged == false ? "no plan logged, what's the schedule today?" : state.waitingText)
                     .font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 6)
@@ -115,13 +110,7 @@ struct DashboardView: View {
                 }
                 .frame(minHeight: 36)
                 .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    var all = items; all[i].done.toggle()
-                    Task { await state.savePlan(all) }
-                }
                 .accessibilityElement(children: .combine).accessibilityValue(item.done ? "done" : "not done")
-                .accessibilityAddTraits(.isButton)
             }
             if items.count > 4 {
                 Text("+\(items.count - 4) more").font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.leading, 34).padding(.vertical, 2)
@@ -678,33 +667,5 @@ struct StreakChip: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-
-/// One item per line. Lines kept from before keep their done state.
-struct PlanSheet: View {
-    @EnvironmentObject var state: AppState
-    @Environment(\.dismiss) private var dismiss
-    let items: [PlanItem]
-    @State private var text = ""
-
-    var body: some View {
-        NavigationStack {
-            TextEditor(text: $text).font(.geist(size: 15)).padding()
-                .navigationTitle("today's plan").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("save") {
-                            let done = Set(items.filter(\.done).map(\.text))
-                            let new = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }.map { PlanItem(text: $0, done: done.contains($0)) }
-                            Task { await state.savePlan(new); dismiss() }
-                        }
-                    }
-                }
-        }
-        .onAppear { text = items.map(\.text).joined(separator: "\n") }
     }
 }
