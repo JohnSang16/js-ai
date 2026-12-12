@@ -5,6 +5,7 @@ struct DashboardView: View {
     @State private var picked: RankedTask?
     @State private var eodForced = false
     @State private var outcomes = false
+    @State private var editingFocus = false
 
     private var title: String {
         let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = "EEEE"
@@ -61,6 +62,7 @@ struct DashboardView: View {
         .task { await state.loadMoneyGoals() }
         .sheet(item: $picked) { t in TaskSheet(task: t).environmentObject(state) }
         .sheet(isPresented: $outcomes) { OutcomesSheet().environmentObject(state) }
+        .sheet(isPresented: $editingFocus) { FocusSheet(items: focusItems).environmentObject(state) }
     }
 
     /// Pops open by itself from 9 pm until answered. Before that, a quiet manual trigger.
@@ -71,19 +73,40 @@ struct DashboardView: View {
         }
     }
 
-    /// What moves the needle right now, in order, from the vault's FOCUS line.
-    @ViewBuilder
+    private var focusItems: [String] {
+        (state.digest?.focus ?? "").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// What moves the needle right now, in order, from the vault's FOCUS line. Tap to edit.
     private var focus: some View {
-        let items = (state.digest?.focus ?? "").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                cardHead("focus", "")
+        let items = focusItems
+        return Button { editingFocus = true } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    sectionLabel("focus")
+                    Spacer()
+                    Image(systemName: "pencil").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.tertiary)
+                }
+                .frame(minHeight: 22)
+                if items.isEmpty {
+                    Text("what moves the needle today?").font(.geist(size: 15)).foregroundStyle(Theme.tertiary)
+                }
                 ForEach(Array(items.enumerated()), id: \.offset) { i, t in
-                    Text("\(i + 1). \(t)").font(.geist(size: 15.5)).foregroundStyle(i == 0 ? Theme.title : Theme.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("\(i + 1)").font(.geist(size: 13)).monospacedDigit()
+                            .foregroundStyle(i == 0 ? Theme.title : Theme.tertiary).frame(width: 14, alignment: .leading)
+                        Text(t).font(.geist(size: i == 0 ? 16.5 : 15)).multilineTextAlignment(.leading)
+                            .foregroundStyle(i == 0 ? Theme.title : Theme.secondary)
+                        Spacer(minLength: 0)
+                    }
                 }
             }
-            .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressStyle())
+        .card(padding: EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
+        .accessibilityHint("edit focus")
     }
 
     /// The plan from the vault: four rows, then "+n more".
@@ -667,5 +690,77 @@ struct StreakChip: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Edit the FOCUS line: up to five, in order. The first one is the one that matters most.
+struct FocusSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var items: [Line]
+    struct Line: Identifiable { let id = UUID(); var text: String }
+    init(items: [String]) { _items = State(initialValue: items.map { Line(text: $0) }) }
+    @State private var saving = false
+    @FocusState private var focused: Int?
+    private let cap = 5
+
+    private var cleaned: [String] { items.map { $0.text.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                sheetTitle("Focus")
+                Text("what moves the needle, in order. the first one wins the day.")
+                    .font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+                VStack(spacing: 10) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, line in row(i, line.id) }
+                }
+                if items.count < cap {
+                    Button {
+                        withAnimation(Theme.spring) { items.append(Line(text: "")) }
+                        focused = items.count - 1
+                    } label: {
+                        Label("add", systemImage: "plus").font(.geist(size: 14)).foregroundStyle(Theme.secondary)
+                            .padding(.horizontal, 16).frame(minHeight: 40).glass(Capsule())
+                    }.buttonStyle(PressStyle())
+                }
+                PillButton(label: saving ? "saving" : "save", primary: true, enabled: !saving, feedback: .success) { save() }
+            }
+            .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheetChrome([.large])
+        .onAppear { if items.isEmpty { items = [Line(text: "")]; focused = 0 } }
+    }
+
+    private func row(_ i: Int, _ id: UUID) -> some View {
+        let text = Binding(get: { items.first { $0.id == id }?.text ?? "" },
+                           set: { v in if let k = items.firstIndex(where: { $0.id == id }) { items[k].text = v } })
+        return
+        HStack(spacing: 12) {
+            Text("\(i + 1)").font(.geist(size: 13)).monospacedDigit()
+                .foregroundStyle(i == 0 ? Theme.title : Theme.tertiary).frame(width: 14)
+            TextField(i == 0 ? "the one thing" : "next", text: text, axis: .vertical)
+                .font(.geist(size: 16)).foregroundStyle(Theme.title).focused($focused, equals: i)
+                .submitLabel(.done)
+            if i > 0 {
+                Button { withAnimation(Theme.spring) { items.swapAt(i, i - 1) } } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.tertiary)
+                        .frame(width: 28, height: 28)
+                }.accessibilityLabel("move up")
+            }
+            Button { withAnimation(Theme.spring) { items.removeAll { $0.id == id } } } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.tertiary)
+                    .frame(width: 28, height: 28)
+            }.accessibilityLabel("remove")
+        }
+        .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: 48).glass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func save() {
+        saving = true
+        Task {
+            if await state.saveFocus(cleaned) { dismiss() } else { saving = false }
+        }
     }
 }

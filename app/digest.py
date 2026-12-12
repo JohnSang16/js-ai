@@ -65,3 +65,30 @@ def read_plan(text: str | None, today: str) -> dict:
 
 def read_plan_from_vault(vault_path: str, today: str) -> dict:
     return read_plan(_read(vault_path, "personal/today-plan.md"), today)
+
+
+def write_focus(text: str | None, items: list[str]) -> str:
+    """Replace the `FOCUS:` line (items joined by ` | `), or append one. Everything else stays."""
+    clean = [i.replace("|", "/").strip() for i in items if i.strip()]
+    line = f"FOCUS: {' | '.join(clean)}" if clean else ""
+    text = text or ""
+    if re.search(r"(?m)^FOCUS:.*$", text):
+        return re.sub(r"(?m)^FOCUS:.*\n?", (line + "\n") if line else "", text, count=1)
+    return text.rstrip("\n") + ("\n" + line + "\n" if line else "\n")
+
+
+def write_focus_to_vault(vault_path: str, items: list[str]) -> None:
+    if not vault_path:
+        raise FileNotFoundError("OBSIDIAN_VAULT_PATH is not set")
+    p = Path(vault_path) / "_meta/digest-lines.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(write_focus(_read(vault_path, "_meta/digest-lines.md"), items))
+
+
+if __name__ == "__main__":
+    src = "# lines\nMANTRA: m\nFOCUS: a | b\nVISION: v\n"
+    out = write_focus(src, ["x", "y|z", " "])
+    assert "FOCUS: x | y/z\n" in out and "MANTRA: m" in out and "VISION: v" in out
+    assert "FOCUS" not in write_focus(src, [])
+    assert write_focus("MANTRA: m\n", ["q"]).endswith("FOCUS: q\n")
+    print("ok")

@@ -128,6 +128,16 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Rewrites the vault's FOCUS line. Optimistic, rolled back if the call fails.
+    @discardableResult
+    func saveFocus(_ items: [String]) async -> Bool {
+        let old = digest?.focus
+        digest?.focus = items.joined(separator: " | ")
+        let ok = await call { c in try await c.send("PUT", "/digest/focus", json: ["items": items]) }
+        if !ok { digest?.focus = old }
+        return ok
+    }
+
     // MARK: agent screen (spec 19)
 
     /// One question to POST /ask. Returns nil on failure, with the problem line set.

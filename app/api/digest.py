@@ -3,12 +3,19 @@
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.today import _warnings, iso
 from app.auth import require_token
 from app.clock import Clock, get_clock
-from app.digest import read_identity, read_lines, read_plan_from_vault, read_why_from_vault
+from app.digest import (
+    read_identity,
+    read_lines,
+    read_plan_from_vault,
+    read_why_from_vault,
+    write_focus_to_vault,
+)
 from app.llm.explain import format_due
 from app.models import Event, Task
 from app.priority.engine import Config, EventView, TaskView, rank
@@ -81,7 +88,10 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
         "generated_at": iso(now),
         "mantra": lines.get("mantra"),
         "vision": lines.get("vision"),
-        "focus": lines.get("focus"),
+        # edits land in the real vault first, so read focus there when it is set
+        "focus": read_lines(st.obsidian_vault_path).get("focus", lines.get("focus"))
+        if st.obsidian_vault_path
+        else lines.get("focus"),
         "why": read_why_from_vault(vault_path),
         "identity": read_identity(vault_path),
         "plan": read_plan_from_vault(vault_path, today),
@@ -100,3 +110,16 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
         "overflow_after": f"{past:%a %b} {past.day}" if past else None,
         "notes": notes,
     }
+
+
+class FocusIn(BaseModel):
+    items: list[str]
+
+
+@router.put("/digest/focus")
+def put_focus(body: FocusIn, request: Request):
+    """Rewrites the FOCUS line in the real vault, never the read only checkout."""
+    st = request.app.state.settings
+    path = st.obsidian_vault_path or resolved_vault_path(st)
+    write_focus_to_vault(path, [i[:200] for i in body.items[:10]])
+    return {"focus": read_lines(path).get("focus")}
