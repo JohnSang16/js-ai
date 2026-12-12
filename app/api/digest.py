@@ -3,12 +3,19 @@
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.today import _warnings, iso
 from app.auth import require_token
 from app.clock import Clock, get_clock
-from app.digest import read_identity, read_lines, read_plan_from_vault, read_why_from_vault
+from app.digest import (
+    read_identity,
+    read_lines,
+    read_plan_from_vault,
+    read_why_from_vault,
+    write_plan_to_vault,
+)
 from app.llm.explain import format_due
 from app.models import Event, Task
 from app.priority.engine import Config, EventView, TaskView, rank
@@ -84,7 +91,7 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
         "focus": lines.get("focus"),
         "why": read_why_from_vault(vault_path),
         "identity": read_identity(vault_path),
-        "plan": read_plan_from_vault(vault_path, today),
+        "plan": read_plan_from_vault(st.obsidian_vault_path or vault_path, today),
         "deadlines": [
             {
                 "id": t.id,
@@ -100,3 +107,22 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
         "overflow_after": f"{past:%a %b} {past.day}" if past else None,
         "notes": notes,
     }
+
+
+class PlanItem(BaseModel):
+    text: str
+    done: bool = False
+
+
+class PlanIn(BaseModel):
+    items: list[PlanItem]
+
+
+@router.put("/digest/plan")
+def put_plan(body: PlanIn, request: Request, clock: Clock = Depends(get_clock)):
+    """Edits go to the real vault (like the eod log), never the read only checkout."""
+    st = request.app.state.settings
+    today = clock.now().astimezone(ZoneInfo(st.user_timezone)).date().isoformat()
+    path = st.obsidian_vault_path or resolved_vault_path(st)
+    write_plan_to_vault(path, today, [i.model_dump() for i in body.items[:30]])
+    return read_plan_from_vault(path, today)

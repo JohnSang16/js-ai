@@ -128,6 +128,14 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Spec: today's plan is editable. Saves the whole list, the agent rewrites today's section.
+    func savePlan(_ items: [PlanItem]) async {
+        let body: [String: Any] = ["items": items.map { ["text": $0.text, "done": $0.done] }]
+        let old = digest?.plan
+        digest?.plan = DigestPlan(logged: !items.isEmpty, items: items)  // optimistic
+        if !(await call { c in try await c.send("PUT", "/digest/plan", json: body) }) { digest?.plan = old }
+    }
+
     // MARK: agent screen (spec 19)
 
     /// One question to POST /ask. Returns nil on failure, with the problem line set.
