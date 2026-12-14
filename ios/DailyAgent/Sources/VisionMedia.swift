@@ -52,10 +52,21 @@ struct VisionMedia: View {
         song.currentTime = min(max(song.currentTime + s, 0), song.duration - 0.5)
     }
 
-    /// 4 reels a day, same picks all day so reopening can't farm more. Seeded by the date.
+    /// 4 reels a day, same picks all day so reopening can't farm more.
     static func todaysReels(limit: Int = 4) -> [URL] {
-        var rng = DayRNG(seed: UInt64(Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0))
-        return Array(allReels().sorted { $0.lastPathComponent < $1.lastPathComponent }.shuffled(using: &rng).prefix(limit))
+        pick(allReels().sorted { $0.lastPathComponent < $1.lastPathComponent },
+             day: Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0, limit: limit)
+    }
+
+    /// Walks a shuffled ring of all reels, `limit` per day, so back to back days never repeat
+    /// (while there are at least 2x limit reels). The ring reshuffles every `count` days.
+    static func pick<T>(_ all: [T], day: Int, limit: Int) -> [T] {
+        guard !all.isEmpty else { return [] }
+        let n = all.count, k = min(limit, n)
+        var rng = DayRNG(seed: UInt64(day / n))
+        let ring = all.shuffled(using: &rng)
+        let start = (day % n) * k
+        return (0..<k).map { ring[(start + $0) % n] }
     }
 
     static func allReels() -> [URL] {
