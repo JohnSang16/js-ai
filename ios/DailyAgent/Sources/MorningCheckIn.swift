@@ -116,6 +116,7 @@ struct MorningCheckIn: View {
         case .vision:
             FadeWords(text: "this is where it's all going. visualize it, and truly feel it.", perWord: 0.06)
             VisionBoard(lines: (state.digest?.vision ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) })
+            VisionMedia()
             primary("i feel it")
         case .obstacle:
             FadeWords(text: "today's one thing is \(state.today?.ranked.first?.title ?? "your #1").", perWord: 0.06)
