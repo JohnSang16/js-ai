@@ -101,7 +101,7 @@ private struct ReelsPlayer: View {
                     ReelPage(url: urls[i], active: current == i, label: "\(i + 1) of \(urls.count)")
                         .containerRelativeFrame([.horizontal, .vertical])
                 }
-                Text("that's today's reels. back to work.")
+                Text("time for work to make it real.")
                     .font(.geist(size: 17)).foregroundStyle(.white.opacity(0.8))
                     .containerRelativeFrame([.horizontal, .vertical]).id(urls.count)
             }
