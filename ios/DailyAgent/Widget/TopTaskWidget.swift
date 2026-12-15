@@ -99,7 +99,8 @@ struct TopTaskView: View {
     private var lock: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack { label; Spacer(); mark }
-            Text(entry.title).font(.custom("Geist", size: 15).weight(.medium)).lineLimit(1)
+            Text(entry.title).font(.custom("Geist", size: 15).weight(.medium))
+                .lineLimit(entry.due == nil ? 2 : 1).minimumScaleFactor(0.85)
             if let d = entry.due { Text(dueText(d)).font(.custom("Geist", size: 12)).widgetAccentable() }
         }
         .containerBackground(for: .widget) { AccessoryWidgetBackground() }
