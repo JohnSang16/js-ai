@@ -37,6 +37,9 @@ struct RankedTask: Codable, Equatable, Identifiable {
     var reasons: [String]
     var atRisk: Bool
     var needsReview: Bool
+    var aiReason: String?  // spec 28
+    var placed: Bool?  // spec 31: I put it here by hand
+    var reminderId: String?  // spec 30
 }
 
 struct EventItem: Codable, Equatable, Identifiable {
@@ -140,6 +143,7 @@ struct DigestWhy: Codable, Equatable {
 struct PlanItem: Codable, Equatable, Identifiable {
     var text: String
     var done: Bool
+    var taskId: Int?  // spec 26: a built plan's task, finished when ticked
     var id: String { text }
 }
 
@@ -293,6 +297,8 @@ struct CheckinDay: Codable, Equatable {
     var today: Checkin
     var yesterday: YesterdayAnswer
     var sayDo: SayDo
+    var checkedIn: Bool?  // spec 27, optional so an older agent still decodes
+    var streak: Int?
 }
 
 /// The nightly wrap: what the agent already knows, plus my own bullets once logged.

@@ -13,6 +13,7 @@ from app.api import (
     ask,
     audit,
     banks,
+    chats,
     digest,
     eod,
     goals,
@@ -20,8 +21,10 @@ from app.api import (
     health,
     local,
     money,
+    queue,
     sync,
     today,
+    vision,
 )
 from app.audit import DbAudit
 from app.clock import SystemClock
@@ -127,6 +130,9 @@ def create_app(
     app.include_router(google.router)
     app.include_router(local.router)
     app.include_router(goals.router)
+    app.include_router(vision.router)
+    app.include_router(queue.router)
+    app.include_router(chats.router)
     app.include_router(eod.router)
     app.include_router(agent.router)
     app.include_router(ask.router)

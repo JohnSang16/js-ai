@@ -42,6 +42,7 @@ Names are the settings in `app/config.py`, upper case.
 | ICOLLEGE_FEED_URL_PATH | for school | file holding the private feed URL, secret |
 | GMAIL_OA_QUERY | no | Gmail search for the OA sweep, default matches /daily full. Needs the gmail scope on the Google token (rerun scripts/google_auth.py) and LLM_MODEL set |
 | OBSIDIAN_VAULT_PATH | for notes | local vault folder, hosted use needs a git checkout (separate spec) |
+| VISION_DIR | no | folder for vision board photos (spec 27), default `data/vision`, gitignored |
 | OBSIDIAN_IGNORE_GLOBS | no | default templates/*,archive/*,_archive/* |
 | SCHOOL_NOTES_GLOBS | no | default career/school/*, the notes homework mode searches (spec 19) |
 | DEADLINE_NOTES_GLOBS | no | default career/faang-prep/oa-tracker.md,career/school/*, notes whose upcoming dates join deadline answers in ask (spec 14) |

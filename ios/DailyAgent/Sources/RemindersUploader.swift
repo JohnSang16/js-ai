@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 /// Reads open Apple Reminders on the device and returns only id, title, due and completed.
-/// Nothing is ever saved back to Reminders.
+/// Nothing is saved back here; completing on done lives in ReminderCompleter (spec 30).
 enum RemindersUploader {
     enum Denied: Error { case denied }
 

@@ -102,6 +102,24 @@ def default_sources(settings: Settings, http, plaid=None, llm=None) -> dict[str,
             )
 
         out["gmail"] = gmail
+
+        def triage(s, now):  # spec 28
+            from app.digest import read_lines
+            from app.triage import run_triage
+
+            focus = (read_lines(settings.obsidian_vault_path).get("focus") or "").split("|")
+            blocked = [g.strip() for g in settings.ask_llm_blocked_globs.split(",") if g.strip()]
+            return run_triage(
+                s,
+                llm,
+                now,
+                settings.llm_model,
+                settings.llm_daily_token_budget,
+                [f.strip() for f in focus if f.strip()],
+                blocked,
+            )
+
+        out["triage"] = triage
     if plaid is not None:
         out["banks"] = banks_source(settings, plaid)
     return out

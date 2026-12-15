@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     )
     calendar_ids: str = "primary"
     obsidian_vault_path: str = ""
+    vision_dir: str = "data/vision"  # spec 27, gitignored
     obsidian_ignore_globs: str = "templates/*,archive/*,_archive/*"
     # set to sync from a local git checkout instead of obsidian_vault_path
     obsidian_repo_url: str = ""

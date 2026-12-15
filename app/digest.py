@@ -63,7 +63,7 @@ def read_plan(text: str | None, today: str) -> dict:
     return {"logged": bool(items), "items": items}
 
 
-def auto_plan(events, task_titles: list[str], now, tz) -> dict:
+def auto_plan(events, top_tasks: list[tuple[int, str]], now, tz) -> dict:
     """Spec 26: today's timed events (max 4, start order) then the top 3 task titles."""
     today = now.astimezone(tz).date()
     todays = sorted(
@@ -82,10 +82,34 @@ def auto_plan(events, task_titles: list[str], now, tz) -> dict:
             "done": e.end_at <= now,
         }
         for e in todays
-    ] + [{"text": t, "done": False} for t in task_titles[:3]]
+    ] + [{"text": t, "done": False, "task_id": i} for i, t in top_tasks[:3]]
     return (
         {"logged": False, "items": items, "auto": True} if items else {"logged": False, "items": []}
     )
+
+
+def set_plan_item(text: str | None, today: str, items: list[dict], index: int, done: bool) -> str:
+    """Tick or untick one item of today's plan. With no section for today yet, today's
+    items (the built plan) are written down first, replacing older days (the file is
+    overwritten each day by design)."""
+    text = text or "# Today's plan\n"
+    if not read_plan(text, today)["logged"]:
+        head = re.split(r"(?m)^##\s+", text)[0].rstrip()
+        lines = "\n".join(f"- [{'x' if i['done'] else ' '}] {i['text']}" for i in items)
+        text = f"{head}\n\n## {today}\n\n{lines}\n"
+    out, n, inside = [], -1, False
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            inside = line[3:].strip().startswith(today)
+        m = re.match(r"^(\s*[-*]\s+\[)([ xX])(\]\s+.+)$", line) if inside else None
+        if m:
+            n += 1
+            if n == index:
+                line = f"{m.group(1)}{'x' if done else ' '}{m.group(3)}"
+        out.append(line)
+    if index > n:
+        raise IndexError(index)
+    return "\n".join(out)
 
 
 def read_plan_from_vault(vault_path: str, today: str) -> dict:

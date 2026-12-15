@@ -4,6 +4,7 @@ struct DashboardView: View {
     @EnvironmentObject var state: AppState
     @State private var picked: RankedTask?
     @State private var eodForced = false
+    @AppStorage("eod.closedDay") private var eodClosedDay = ""  // closed with the x: stays away until tomorrow
     @State private var outcomes = false
     @State private var editingFocus = false
 
@@ -17,10 +18,10 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 ScreenHeader(title: title, hold: { state.jumpTo = .settings }) {
-                    StreakChip(days: CheckinGate.streak)
+                    StreakChip(days: state.streak)
                 } trailing: {
-                    RoundButton(icon: "sunrise", tint: CheckinGate.due ? Theme.title : Theme.accent,
-                                edge: CheckinGate.due ? Theme.hair : Theme.accent.opacity(0.45), label: "morning check in") {
+                    RoundButton(icon: "sunrise", tint: state.checkinDue ? Theme.title : Theme.accent,
+                                edge: state.checkinDue ? Theme.hair : Theme.accent.opacity(0.45), label: "morning check in") {
                         withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true }
                     }
                     ThemeToggle()
@@ -69,7 +70,11 @@ struct DashboardView: View {
     @ViewBuilder
     private var eodSection: some View {
         if let e = state.eod, !e.answered {
-            if checkinDue(Date(), answered: false) || eodForced { EodCard(eod: e) }
+            if (checkinDue(Date(), answered: false) && eodClosedDay != dayKey()) || eodForced {
+                EodCard(eod: e) {
+                    withAnimation(Theme.spring) { eodForced = false; eodClosedDay = dayKey() }
+                }
+            }
         }
     }
 
@@ -134,8 +139,12 @@ struct DashboardView: View {
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 36)
+                .contentShape(Rectangle())
+                .onTapGesture { Task { await state.tickPlan(i) } }  // spec 26
+                .sensoryFeedback(.impact(weight: .light), trigger: item.done)
                 .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.hair).frame(height: 0.5) } }
                 .accessibilityElement(children: .combine).accessibilityValue(item.done ? "done" : "not done")
+                .accessibilityAddTraits(.isButton)
             }
             if items.count > 4 {
                 Text("+\(items.count - 4) more").font(.geist(size: 12)).foregroundStyle(Theme.tertiary).padding(.leading, 34).padding(.vertical, 2)
@@ -146,7 +155,8 @@ struct DashboardView: View {
 
     /// One quiet line: log today, notices (opens settings), and when it last updated.
     private var footer: some View {
-        let showLog = state.eod.map { !$0.answered } == true && !eodForced && !checkinDue(Date(), answered: false)
+        let cardShown = (checkinDue(Date(), answered: false) && eodClosedDay != dayKey()) || eodForced
+        let showLog = state.eod.map { !$0.answered } == true && !cardShown  // closed with the x: reopen from here
         let issues = state.syncLines.count
         return VStack(spacing: 2) {
             HStack(spacing: 6) {
@@ -223,10 +233,6 @@ struct WeekStrip: View {
         return Double(hit) / Double(inputs.count)
     }
 
-    private func dayKey(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: d)
-    }
 }
 
 /// The #1 task. Start block runs a local timer: the ring counts the block down, then mark done or end.
@@ -486,12 +492,21 @@ struct CheckinCard: View {
 struct EodCard: View {
     @EnvironmentObject var state: AppState
     let eod: Eod
+    var close: () -> Void = {}
     @State private var bullets = ""
     @State private var saving = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionLabel("log today")
+            HStack {
+                sectionLabel("log today")
+                Spacer()
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.tertiary)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(PressStyle()).padding(-12).accessibilityLabel("close log today")
+            }
             Text("how'd it go?").font(.geist(size: 22)).tracking(-0.3).foregroundStyle(Theme.title)
             Text("\(eod.tasksDoneToday) task\(eod.tasksDoneToday == 1 ? "" : "s") done" + (eod.goal.map { ", goal: \($0)" } ?? ""))
                 .font(.geist(size: 13)).foregroundStyle(Theme.secondary)
@@ -788,4 +803,10 @@ struct LoadingBars: View {
         .modifier(Shimmer(active: true))
         .accessibilityLabel("loading")
     }
+}
+
+/// Today as yyyy-MM-dd on this phone, for things closed until tomorrow.
+func dayKey(_ d: Date = Date()) -> String {
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+    return f.string(from: d)
 }

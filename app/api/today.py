@@ -80,11 +80,13 @@ def today(
                     t.id,
                     t.due_at,
                     t.effort_minutes,
-                    t.importance,
+                    t.importance or t.ai_importance,  # spec 28: mine wins
                     t.created_at,
                     t.status,
                     t.snoozed_until,
                     t.needs_review,
+                    t.manual_rank,
+                    t.source == "reminders",  # spec 31: reminders never lead unless I place them
                 )
                 for t in tasks
             ],
@@ -103,6 +105,12 @@ def today(
                 "reasons": r.reasons,
                 "at_risk": r.at_risk,
                 "needs_review": by_id[r.task_id].needs_review,
+                "ai_reason": by_id[r.task_id].ai_reason,  # spec 28
+                "placed": by_id[r.task_id].manual_rank is not None,  # spec 31
+                # spec 30: the phone completes the matching Apple Reminder on done
+                "reminder_id": by_id[r.task_id].source_ref
+                if by_id[r.task_id].source == "reminders"
+                else None,
             }
             for r in result.ranked
         ]
@@ -155,8 +163,9 @@ def today(
         )
 
     top = None
-    if items:
-        top = {k: items[0][k] for k in ("id", "title", "due_at", "reasons", "at_risk")}
+    lead = next((i for i in items if i["id"] == result.top_task_id), None)
+    if lead:
+        top = {k: lead[k] for k in ("id", "title", "due_at", "reasons", "at_risk")}
         top["suggested_block"] = _block(result.suggested_block)
     return {
         "date": day.isoformat(),

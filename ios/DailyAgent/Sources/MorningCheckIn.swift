@@ -320,8 +320,9 @@ struct Breath: View {
 }
 
 #if os(iOS)
-/// The dream life board: photos you pick from your library, kept only on this phone. Swipe through them.
+/// The dream life board: photos you pick from your library, kept on the agent (spec 27) and cached here. Swipe through them.
 struct VisionBoard: View {
+    @EnvironmentObject var state: AppState
     let lines: [String]
     @State private var photos: [VisionStore.Photo] = VisionStore.load()
     @State private var picks: [PhotosPickerItem] = []
@@ -352,10 +353,10 @@ struct VisionBoard: View {
             .onChange(of: picks) { _, items in
                 Task {
                     for item in items {  // in the order you tapped them
-                        if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { VisionStore.add(img) }
+                        if let d = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: d) { await VisionStore.add(img, state.client) }
                     }
                     picks = []
-                    photos = VisionStore.load()
+                    photos = await VisionStore.sync(state.client)
                 }
             }
             if photos.isEmpty {
@@ -365,9 +366,10 @@ struct VisionBoard: View {
                 }
             }
         }
+        .task { photos = await VisionStore.sync(state.client) }
         .alert("caption", isPresented: Binding(get: { captioning != nil }, set: { if !$0 { captioning = nil } })) {
             TextField("japan summer 2027", text: $caption)
-            Button("save") { if let p = captioning { VisionStore.setCaption(caption, for: p); photos = VisionStore.load() } }
+            Button("save") { if let p = captioning { let t = caption; Task { await VisionStore.setCaption(t, for: p, state.client); photos = await VisionStore.sync(state.client) } } }
             Button("cancel", role: .cancel) {}
         }
     }
@@ -400,13 +402,13 @@ struct VisionBoard: View {
             .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
             .contextMenu {
                 Button("caption") { caption = p.caption; captioning = p }
-                Button("remove", role: .destructive) { VisionStore.remove(p); photos = VisionStore.load() }
+                Button("remove", role: .destructive) { Task { await VisionStore.remove(p, state.client); photos = await VisionStore.sync(state.client) } }
             }
             .accessibilityLabel(p.caption.isEmpty ? "vision board photo \(k + 1)" : p.caption)
     }
 }
 
-/// Vision board photos, shrunk and saved in the app's own folder. Never uploaded anywhere.
+/// Vision board photos: the agent keeps them (spec 27), this folder is the cache.
 enum VisionStore {
     struct Photo: Identifiable, Equatable {
         let id: String  // the file name, which also keeps the order
@@ -449,24 +451,62 @@ enum VisionStore {
         }
     }
 
-    static func add(_ img: UIImage) {
+    struct Remote: Decodable { let id: Int; let caption: String }
+
+    private static func jpeg(_ img: UIImage) -> Data? {
         let scale = min(1, 720 / max(img.size.width, img.size.height))
         let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
-        let small = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-        // nanoseconds: several photos added in one go still sort in the order picked
-        let name = String(format: "%019.0f.jpg", Date().timeIntervalSince1970 * 1_000_000_000)
-        try? small.jpegData(compressionQuality: 0.75)?.write(to: dir.appendingPathComponent(name), options: .completeFileProtection)
+        return UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+            .jpegData(compressionQuality: 0.75)
     }
 
-    static func setCaption(_ text: String, for p: Photo) {
-        var c = captions
-        c[p.id] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
-        UserDefaults.standard.set(c, forKey: "vision.captions")
+    /// Spec 27: the backend is the source of truth, this folder is only a cache for offline and speed.
+    /// The first time, photos already on the phone are uploaded so nothing is lost.
+    static func sync(_ c: APIClient?) async -> [Photo] {
+        guard let c else { return load() }
+        let key = "vision.handedOver"
+        if !UserDefaults.standard.bool(forKey: key) {
+            // remembered one by one, so a handover cut short never uploads the same photo twice
+            var sent = Set(UserDefaults.standard.stringArray(forKey: "vision.sent") ?? [])
+            for p in load() where !sent.contains(p.id) {
+                guard let d = jpeg(p.image) else { continue }
+                let q = p.caption.isEmpty ? [] : [URLQueryItem(name: "caption", value: p.caption)]
+                guard (try? await c.upload("/vision", jpeg: d, query: q) as Remote) != nil else { return load() }  // retry next time
+                sent.insert(p.id)
+                UserDefaults.standard.set(Array(sent), forKey: "vision.sent")
+            }
+            UserDefaults.standard.set(true, forKey: key)
+        }
+        guard let remote: [Remote] = try? await c.get("/vision") else { return load() }
+        let fm = FileManager.default
+        let want = Dictionary(uniqueKeysWithValues: remote.map { (String(format: "b%08d.jpg", $0.id), $0) })
+        for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where want[f] == nil {
+            try? fm.removeItem(at: dir.appendingPathComponent(f))
+        }
+        for (name, r) in want where !fm.fileExists(atPath: dir.appendingPathComponent(name).path) {
+            if let d = try? await c.getData("/vision/\(r.id)") {
+                try? d.write(to: dir.appendingPathComponent(name), options: .completeFileProtection)
+            }
+        }
+        UserDefaults.standard.set(want.filter { !$0.value.caption.isEmpty }.mapValues(\.caption), forKey: "vision.captions")
+        return load()
     }
 
-    static func remove(_ p: Photo) {
-        try? FileManager.default.removeItem(at: dir.appendingPathComponent(p.id))
-        setCaption("", for: p)
+    private static func remoteId(_ p: Photo) -> Int? { p.id.hasPrefix("b") ? Int(p.id.dropFirst().prefix(8)) : nil }
+
+    static func add(_ img: UIImage, _ c: APIClient?) async {
+        guard let c, let d = jpeg(img) else { return }
+        _ = try? await c.upload("/vision", jpeg: d) as Remote
+    }
+
+    static func setCaption(_ text: String, for p: Photo, _ c: APIClient?) async {
+        guard let c, let id = remoteId(p) else { return }
+        try? await c.send("PATCH", "/vision/\(id)", json: ["caption": text.trimmingCharacters(in: .whitespacesAndNewlines)])
+    }
+
+    static func remove(_ p: Photo, _ c: APIClient?) async {
+        guard let c, let id = remoteId(p) else { return }
+        try? await c.send("DELETE", "/vision/\(id)")
     }
 }
 
@@ -487,6 +527,13 @@ enum CheckinGate {
     private static var d: UserDefaults { .standard }
     static var due: Bool { d.string(forKey: key) != day(0) }
     static var streak: Int { liveStreak(last: d.string(forKey: key), today: day(0), yesterday: day(-1), count: d.integer(forKey: countKey)) }
+    /// Spec 27: the days the phone's own streak covers, handed to the agent once.
+    static var localDays: [String] {
+        let n = streak
+        guard n > 0 else { return [] }
+        let start = d.string(forKey: key) == day(0) ? 0 : -1
+        return (0..<n).map { day(start - $0) }
+    }
     static func markDone() {
         d.set(nextStreak(last: d.string(forKey: key), today: day(0), yesterday: day(-1), count: d.integer(forKey: countKey)), forKey: countKey)
         d.set(day(0), forKey: key)

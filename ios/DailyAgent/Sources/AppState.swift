@@ -127,6 +127,7 @@ final class AppState: ObservableObject {
             async let dg: Digest? = try? c.get("/digest")  // also feeds the win toast's identity lines
             async let eo: Eod? = try? c.get("/eod/today")
             if let v = await ck { checkin = v }
+            await handOverStreak(c)
             if let v = await gs { goals = v }
             if let v = await dg { digest = v }
             if let v = await eo { eod = v }
@@ -219,6 +220,30 @@ final class AppState: ObservableObject {
     }
 
     /// Partial save: only the keys given change. Shows on screen first.
+    /// Spec 27: the phone's old streak goes to the agent once, then the agent's count is shown.
+    private func handOverStreak(_ c: APIClient) async {
+        let key = "checkin.handedOver"
+        guard checkin != nil, !UserDefaults.standard.bool(forKey: key) else { return }
+        let days = CheckinGate.localDays
+        if !days.isEmpty {
+            guard (try? await c.send("POST", "/checkin/backfill", json: ["days": days])) != nil else { return }
+            if let v: CheckinDay = try? await c.get("/checkin/today") { checkin = v }
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// Finishing or skipping the morning check in, recorded on the agent (spec 27) and on the phone.
+    func markCheckedIn() async {
+        CheckinGate.markDone()
+        await call { c in
+            try await c.send("PUT", "/checkin/today", json: ["checked_in": true])
+            if let v: CheckinDay = try? await c.get("/checkin/today") { checkin = v }
+        }
+    }
+
+    var checkinDue: Bool { CheckinGate.due && checkin?.checkedIn != true }
+    var streak: Int { checkin?.streak ?? CheckinGate.streak }
+
     func saveCheckin(_ fields: [String: Any]) async {
         if var ck = checkin {
             if let v = fields["obstacle"] as? String { ck.today.obstacle = v }
@@ -319,10 +344,29 @@ final class AppState: ObservableObject {
         await refresh()
     }
 
+    /// Spec 26: tick a plan item. Optimistic, then the agent writes it into the vault.
+    func tickPlan(_ index: Int) async {
+        guard var plan = digest?.plan, plan.items.indices.contains(index) else { return }
+        let on = !plan.items[index].done
+        plan.items[index].done = on
+        withAnimation(Theme.spring) { digest?.plan = plan }
+        if on {
+            Reward.play(big: false)
+            if let t = plan.items[index].taskId { dropTask(t) }
+        }
+        await call { c in try await c.send("PUT", "/digest/plan/\(index)", json: ["done": on]) }
+        if let v: Digest = try? await client?.get("/digest") { digest = v }
+    }
+
     func done(_ id: Int) async {
+        let wasTop = today?.topTask?.id == id
+        let reminder = (today?.ranked.first { $0.id == id })?.reminderId
         dropTask(id)
         today?.doneToday = (today?.doneToday ?? 0) + 1
-        celebrate()
+        Reward.play(big: wasTop)  // spec 30
+        confetti += wasTop ? 2 : 1
+        celebrate(wasTop ? "#1 done. that's the day won." : "that's the type of person you are.")
+        if let reminder { Task.detached { await ReminderCompleter.complete(reminder) } }
         await call { c in try await c.send("POST", "/tasks/\(id)/done") }
         await refresh()
     }

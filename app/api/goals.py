@@ -32,6 +32,7 @@ class CheckinIn(BaseModel):
     did_top: bool | None = None
     why_not: str | None = Text200
     let_go: str | None = Text200
+    checked_in: bool | None = None
 
 
 @router.get("/checkin/today")
@@ -54,7 +55,38 @@ def get_checkin(request: Request, clock: Clock = Depends(get_clock)):
                 k: getattr(y, k) if y else None for k in ("top_task_title", "did_top", "why_not")
             },
             "say_do": {"kept": sum(answered), "of": len(answered)},
+            "checked_in": bool((t := db.get(DailyCheckin, today.isoformat())) and t.checked_in),
+            "streak": _streak(db, today),
         }
+
+
+def _streak(db, today) -> int:
+    """Spec 27: days in a row with a check in, from today, or from yesterday if today is open."""
+    done = set(db.scalars(select(DailyCheckin.day).where(DailyCheckin.checked_in.is_(True))))
+    d = today if today.isoformat() in done else today - timedelta(days=1)
+    n = 0
+    while d.isoformat() in done:
+        n, d = n + 1, d - timedelta(days=1)
+    return n
+
+
+class BackfillIn(BaseModel):
+    days: list[date] = Field(max_length=3660)
+
+
+@router.post("/checkin/backfill")
+def backfill(body: BackfillIn, request: Request, clock: Clock = Depends(get_clock)):
+    """Spec 27: hand over the streak the phone kept before. Repeats are harmless."""
+    today = _today(request, clock)
+    if any(d > today for d in body.days):
+        raise HTTPException(422, "days in the future can't be checked in")
+    with request.app.state.session_factory() as db:
+        for d in set(body.days):
+            c = db.get(DailyCheckin, d.isoformat()) or DailyCheckin(day=d.isoformat())
+            c.checked_in, c.updated_at = True, clock.now()
+            db.merge(c)
+        db.commit()
+    return {"ok": True}
 
 
 @router.put("/checkin/today")

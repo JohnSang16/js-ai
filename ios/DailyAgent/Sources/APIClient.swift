@@ -68,4 +68,19 @@ struct APIClient {
     func getData(_ path: String) async throws -> Data {
         try await run(try request("GET", path))
     }
+
+    /// Spec 29: a body that is already JSON (a whole chat).
+    func putRaw(_ path: String, json: Data) async throws -> Data {
+        var r = try request("PUT", path, body: json)
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return try await run(r)
+    }
+
+    /// Spec 27: a JPEG as the raw body (vision board photos).
+    func upload<T: Decodable>(_ path: String, jpeg: Data, query: [URLQueryItem] = []) async throws -> T {
+        var r = try request("POST", path, query: query, timeout: 40)
+        r.httpBody = jpeg
+        r.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        return try makeDecoder().decode(T.self, from: try await run(r))
+    }
 }

@@ -1,7 +1,7 @@
 """Pure priority engine: no database, no network, no clock. Everything arrives as arguments."""
 
 from bisect import bisect_right
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import accumulate
 from zoneinfo import ZoneInfo
@@ -30,6 +30,8 @@ class TaskView:
     status: str = "open"
     snoozed_until: datetime | None = None
     needs_review: bool = False
+    manual_rank: int | None = None  # spec 31: my hand set queue order beats everything
+    demoted: bool = False  # spec 31: never leads on its own (Apple Reminders), only by hand
 
 
 @dataclass
@@ -165,8 +167,30 @@ def rank(tasks, events, now: datetime, cfg: Config) -> RankingResult:
         reasons = _reasons(None, now, today, tz, t.effort_minutes is None, t.needs_review)
         items.append(RankedItem(t.id, len(items) + 1, reasons, False, None, None))
 
+    # spec 31: tasks I placed by hand lead, in my order; the rest keep the computed order
+    by_id = {t.id: t for t in live}
+    placed = sorted(
+        (i for i in items if by_id[i.task_id].manual_rank is not None),
+        key=lambda i: by_id[i.task_id].manual_rank,
+    )
+    rest = [i for i in items if by_id[i.task_id].manual_rank is None]
+    items = (
+        placed
+        + [i for i in rest if not by_id[i.task_id].demoted]
+        + [i for i in rest if by_id[i.task_id].demoted]
+    )
+    items = [replace(i, rank=n + 1) for n, i in enumerate(items)]
+
     today_blocks = [b for b in blocks if b[0].astimezone(tz).date() == today]
-    top = (dated + undated)[0] if items else None
+    # spec 31: a demoted task (a reminder) is never the #1 unless I placed it
+    top = next(
+        (
+            by_id[i.task_id]
+            for i in items
+            if not by_id[i.task_id].demoted or by_id[i.task_id].manual_rank is not None
+        ),
+        None,
+    )
     suggested = None
     if top:
         need = timedelta(minutes=eff(top))

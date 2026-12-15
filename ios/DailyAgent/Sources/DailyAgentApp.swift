@@ -11,7 +11,7 @@ struct DailyAgentApp: App {
                 RootView().environmentObject(state)
                 if state.checkinOpen {
                     MorningCheckIn {
-                        CheckinGate.markDone()
+                        Task { await state.markCheckedIn() }
                         withAnimation(.easeOut(duration: 0.5)) { state.checkinOpen = false }
                     }
                     .environmentObject(state).transition(.opacity).zIndex(2)
@@ -19,7 +19,7 @@ struct DailyAgentApp: App {
                 if splash {
                     Splash {
                         splash = false
-                        if CheckinGate.due { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } }
+                        if state.checkinDue { withAnimation(.easeOut(duration: 0.6)) { state.checkinOpen = true } }
                     }
                     .environment(\.colorScheme, .dark).zIndex(3)
                 }

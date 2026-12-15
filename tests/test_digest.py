@@ -251,3 +251,35 @@ def test_ac26_4_ended_events_are_done(tmp_path):
 def test_ac26_5_nothing_to_build_from_stays_empty(tmp_path):
     app, c = build(tmp_path)
     assert c.get("/digest", headers=H).json()["plan"] == {"logged": False, "items": []}
+
+
+def test_ac26_6_tick_a_written_plan_item_in_the_vault(tmp_path):
+    app, c = build(tmp_path, {"personal/today-plan.md": PLAN})
+    r = c.put("/digest/plan/0", headers=H, json={"done": True})
+    assert r.status_code == 200
+    text = (tmp_path / "vault/personal/today-plan.md").read_text()
+    assert "- [x] Workout at the climbing gym" in text and "- [x] Do the lab (2 pm)" in text
+    c.put("/digest/plan/1", headers=H, json={"done": False})
+    assert "- [ ] Do the lab (2 pm)" in (tmp_path / "vault/personal/today-plan.md").read_text()
+
+
+def test_ac26_7_ticking_a_built_plan_writes_it_down_and_finishes_the_task(tmp_path):
+    app, c = build(tmp_path, {"personal/today-plan.md": PLAN.replace("2026-11-19", "2026-11-18")})
+    _event(app, "Gym", 23, 23)
+    add(app, [("Essay", date(2026, 11, 25))])
+    assert [i["text"] for i in c.get("/digest", headers=H).json()["plan"]["items"]] == [
+        "6:00 pm Gym",
+        "Essay",
+    ]
+    c.put("/digest/plan/1", headers=H, json={"done": True})
+    text = (tmp_path / "vault/personal/today-plan.md").read_text()
+    assert text.startswith("# Today's plan") and "## 2026-11-19" in text
+    assert "- [ ] 6:00 pm Gym" in text and "- [x] Essay" in text and "2026-11-18" not in text
+    plan = c.get("/digest", headers=H).json()["plan"]
+    assert plan["logged"] is True and "auto" not in plan
+    assert c.get("/today", headers=H).json()["ranked"] == []  # Essay is done
+
+
+def test_ac26_8_bad_index_is_404(tmp_path):
+    app, c = build(tmp_path, {"personal/today-plan.md": PLAN})
+    assert c.put("/digest/plan/9", headers=H, json={"done": True}).status_code == 404

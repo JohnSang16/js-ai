@@ -63,7 +63,7 @@ struct SettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("reminders")
-                    Text("sends the title, due date and done state of your open reminders to the agent. nothing is changed in reminders.")
+                    Text("sends the title, due date and done state of your open reminders to the agent. tapping done in js ai checks the reminder off too. nothing else is changed.")
                         .font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
                     PillButton(label: "upload reminders") { Task { await state.uploadReminders() } }
                     Text(state.reminderStatus).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)

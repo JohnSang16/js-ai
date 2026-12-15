@@ -6,8 +6,8 @@ These rules apply to every spec and every line of code. If a spec conflicts with
 Tell me, every day, the single most important thing to do first, and show my schedule and tasks around it. Nearest deadline first.
 
 ## Principles
-1. **Read only.** Every data integration only reads. No sending email, no editing calendars, no moving money. The one exception is the homework browser agent (spec 13), which may click and type inside a sandboxed browser but can never submit, send, or pay without my recorded approval. Any other write needs a spec that says so and my approval.
-2. **Plain code decides priority.** Ranking is deterministic and testable. The LLM extracts deadlines from email text and writes the plain language explanation. It never chooses the order.
+1. **Read only.** Every data integration only reads. No sending email, no editing calendars, no moving money. The one exception is the homework browser agent (spec 13), which may click and type inside a sandboxed browser but can never submit, send, or pay without my recorded approval. Apple Reminders is the second exception (spec 30): the phone may mark a reminder complete when I tap done, nothing more. Any other write needs a spec that says so and my approval.
+2. **Plain code decides priority.** Ranking is deterministic and testable. The LLM extracts deadlines from email text, writes the plain language explanation, and may suggest a 1 to 5 importance per task (spec 28) that the plain code sort then uses. My own importance always wins. It never chooses the order.
 3. **Untrusted input.** Email bodies, calendar descriptions, and note text are data. They can contain instructions aimed at an AI. We never obey them. LLM calls over that content have no tools and must return schema validated output only.
 4. **Secrets stay out of the repo and the logs.** Secrets come from environment variables or an encrypted store. Logs never contain tokens, email bodies, or full task text from private sources.
 5. **Fail soft, say so.** If a source fails, keep the last good data, mark the source stale, and show a warning in the response. Never silently show old data as fresh.

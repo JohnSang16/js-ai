@@ -23,7 +23,7 @@
 ## how it works
 
 - **backend:** python, fastapi, sqlalchemy and alembic. sources sync on a schedule: google calendar, gmail, the school portal feed, an obsidian vault and plaid.
-- **priority engine:** deterministic ranking by deadline, effort and importance. the llm only writes the one paragraph explaining why. it never picks the order.
+- **priority engine:** deterministic ranking by deadline, effort and importance. the llm writes the one paragraph explaining why and suggests an importance score per task. plain code still sorts, it never picks the order.
 - **your accounts stay yours:** every source is read only, enforced by an allowlist and covered by tests.
 - **iphone app:** swiftui, talks only to the agent's api. address and token live in the keychain.
 

@@ -1,8 +1,9 @@
 """GET /digest: the daily brief. Hard deadlines only, capped at seven, plus the standing lines."""
 
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -15,6 +16,7 @@ from app.digest import (
     read_lines,
     read_plan_from_vault,
     read_why_from_vault,
+    set_plan_item,
     write_focus_to_vault,
 )
 from app.llm.explain import format_due
@@ -56,11 +58,13 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
                     t.id,
                     t.due_at,
                     t.effort_minutes,
-                    t.importance,
+                    t.importance or t.ai_importance,  # spec 28: mine wins
                     t.created_at,
                     t.status,
                     t.snoozed_until,
                     t.needs_review,
+                    t.manual_rank,
+                    t.source == "reminders",  # spec 31: reminders never lead unless I place them
                 )
                 for t in tasks
             ],
@@ -69,7 +73,11 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
             cfg,
         )
         by_id = {t.id: t for t in tasks}
-        top_titles = [by_id[r.task_id].title for r in result.ranked[:3]]
+        top_tasks = [  # spec 31: unplaced reminders stay out of the built plan too
+            (r.task_id, by_id[r.task_id].title)
+            for r in result.ranked
+            if by_id[r.task_id].source != "reminders" or by_id[r.task_id].manual_rank is not None
+        ][:3]
         dated = [by_id[r.task_id] for r in result.ranked if by_id[r.task_id].due_at]
         # spec 15: an OA invite with no stated deadline is do first, never given an invented date
         dated = [t for t in tasks if t.source == "gmail" and t.due_at is None] + dated
@@ -85,7 +93,7 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
     today = now.astimezone(tz).date().isoformat()
     plan = read_plan_from_vault(vault_path, today)
     if not plan["logged"]:
-        plan = auto_plan(events, top_titles, now, tz)  # spec 26
+        plan = auto_plan(events, top_tasks, now, tz)  # spec 26
     past = dated[CAP - 1].due_at if len(dated) > CAP else None
     past = past.astimezone(tz) if past else None
     return {
@@ -128,3 +136,30 @@ def put_focus(body: FocusIn, request: Request):
     path = st.obsidian_vault_path or resolved_vault_path(st)
     write_focus_to_vault(path, [i[:200] for i in body.items[:10]])
     return {"focus": read_lines(path).get("focus")}
+
+
+class PlanTickIn(BaseModel):
+    done: bool
+
+
+@router.put("/digest/plan/{index}")
+def tick_plan(index: int, body: PlanTickIn, request: Request, clock: Clock = Depends(get_clock)):
+    """Spec 26: tick a plan item in the real vault. A built plan is written down first, and
+    ticking one of its tasks also marks that task done."""
+    st = request.app.state.settings
+    path = st.obsidian_vault_path or resolved_vault_path(st)
+    plan = digest(request, clock)["plan"]
+    if not 0 <= index < len(plan["items"]):
+        raise HTTPException(404, "no such plan item")
+    today = clock.now().astimezone(ZoneInfo(st.user_timezone)).date().isoformat()
+    f = Path(path) / "personal/today-plan.md"
+    text = f.read_text() if f.is_file() else None
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(set_plan_item(text, today, plan["items"], index, body.done))
+    task_id = plan["items"][index].get("task_id")
+    if body.done and task_id:
+        with request.app.state.session_factory() as db:
+            if t := db.get(Task, task_id):
+                t.status, t.locally_done, t.updated_at = "done", True, clock.now()
+                db.commit()
+    return {"index": index, "done": body.done}

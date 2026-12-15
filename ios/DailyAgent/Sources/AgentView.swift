@@ -35,6 +35,7 @@ struct AgentView: View {
     @State private var chats: [Chat] = ChatStore.load()
     @State private var chatId = UUID()
     @State private var showChats = false
+    @State private var showQueue = false
     @FocusState private var typing: Bool
     @Namespace private var pick
     @State private var session: HomeworkSession?  // the open homework agent session
@@ -54,6 +55,7 @@ struct AgentView: View {
                 ScreenHeader(title: "Agent") {
                     EmptyView()
                 } trailing: {
+                    RoundButton(icon: "list.number", label: "queue") { showQueue = true }  // spec 31
                     if mode == .ask {
                         RoundButton(icon: "text.bubble", label: "chats") {
                             withAnimation(reduceMotion ? Theme.ease : Theme.spring) { showChats = true }
@@ -100,12 +102,14 @@ struct AgentView: View {
         }
         .onChange(of: state.courses) { _, cs in if course == nil { course = cs.first?.course } }
         .onChange(of: dictation.text) { _, t in if dictation.listening { draft = Self.joined(draftBeforeDictation, t) } }
+        .sheet(isPresented: $showQueue) { QueueView().environmentObject(state) }
         .onChange(of: askTurns) { _, t in
             guard !t.isEmpty else { return }
             chats.removeAll { $0.id == chatId }
             chats.insert(Chat(id: chatId, turns: t, updated: Date()), at: 0)
-            ChatStore.save(chats)
+            ChatStore.save(chats, state.client)
         }
+        .task { chats = await ChatStore.sync(state.client) }
         .onChange(of: showing) { _, open in
             if !open, let s = session { Task { if let fresh = await state.homeworkSession(s.id) { session = fresh } } }
         }
@@ -531,6 +535,7 @@ struct Shimmer: ViewModifier {
 /// Past ask chats in a panel that slides in from the right: search, grouped by day, the start of the last
 /// answer under each title. Long press a chat to delete it, swipe right to close.
 struct ChatsPanel: View {
+    @EnvironmentObject var state: AppState
     @Binding var chats: [Chat]
     let current: UUID
     let open: (Chat) -> Void
@@ -595,7 +600,7 @@ struct ChatsPanel: View {
         }
         .buttonStyle(PressStyle())
         .contextMenu {
-            Button(role: .destructive) { chats.removeAll { $0.id == c.id }; ChatStore.save(chats) } label: {
+            Button(role: .destructive) { chats.removeAll { $0.id == c.id }; ChatStore.save(chats, state.client) } label: {
                 Label("delete", systemImage: "trash")
             }
         }

@@ -72,6 +72,10 @@ class Task(Base):
     )  # spec 25
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
     review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_importance: Mapped[int | None] = mapped_column(Integer, nullable=True)  # spec 28
+    ai_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_title_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    manual_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)  # spec 31
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
     last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
@@ -262,6 +266,7 @@ class DailyCheckin(Base):
     did_top: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     why_not: Mapped[str | None] = mapped_column(Text, nullable=True)
     let_go: Mapped[str | None] = mapped_column(Text, nullable=True)
+    checked_in: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # spec 27
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
@@ -337,3 +342,24 @@ class GmailSeen(Base):
 
     message_id: Mapped[str] = mapped_column(String, primary_key=True)
     at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class VisionPhoto(Base):
+    """Spec 27: vision board photos. The image is a file in VISION_DIR, never in the database."""
+
+    __tablename__ = "vision_photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    file: Mapped[str] = mapped_column(String)
+    caption: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class ChatRecord(Base):
+    """Spec 29: one ask chat, stored as the app's own JSON. Never logged, never in git."""
+
+    __tablename__ = "chats"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # the app's UUID
+    body: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
