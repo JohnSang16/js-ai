@@ -736,8 +736,7 @@ struct FocusSheet: View {
     private func row(_ i: Int, _ id: UUID) -> some View {
         let text = Binding(get: { items.first { $0.id == id }?.text ?? "" },
                            set: { v in if let k = items.firstIndex(where: { $0.id == id }) { items[k].text = v } })
-        return
-        HStack(spacing: 12) {
+        return HStack(spacing: 12) {
             Text("\(i + 1)").font(.geist(size: 13)).monospacedDigit()
                 .foregroundStyle(i == 0 ? Theme.title : Theme.tertiary).frame(width: 14)
             TextField(i == 0 ? "the one thing" : "next", text: text, axis: .vertical)

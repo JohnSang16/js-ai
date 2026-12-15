@@ -27,12 +27,20 @@ struct VisionMedia: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onAppear {
+        .task {
             guard song == nil, let url = Self.media?.appendingPathComponent("song.mp3") else { return }
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            song = try? AVAudioPlayer(contentsOf: url)
-            song?.numberOfLoops = -1
-            playing = song?.play() ?? false
+            // audio session setup can block, so it runs off the main thread
+            let p = await Task.detached { () -> AVAudioPlayer? in
+                let s = AVAudioSession.sharedInstance()
+                try? s.setCategory(.playback)
+                try? s.setActive(true)
+                let p = try? AVAudioPlayer(contentsOf: url)
+                p?.numberOfLoops = -1
+                p?.prepareToPlay()
+                return p
+            }.value
+            song = p
+            playing = p?.play() ?? false
         }
         .onDisappear { song?.stop(); playing = false }
         .fullScreenCover(isPresented: Binding(get: { !reels.isEmpty }, set: { if !$0 { reels = [] } })) {
