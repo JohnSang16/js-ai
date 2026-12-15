@@ -14,6 +14,7 @@ struct Toast: Equatable, Identifiable {
 final class AppState: ObservableObject {
     @Published var today: Today?
     @Published var lastUpdated: Date?
+    @Published var loading = false  // a refresh is in flight
     @Published var offline = false
     @Published var problem: String?
     @Published var goal: String?
@@ -112,12 +113,13 @@ final class AppState: ObservableObject {
     }
 
     func refresh() async {
+        loading = true
+        defer { loading = false }
         await call { c in
             let data = try await c.getData("/today")
             let t = try makeDecoder().decode(Today.self, from: data)
             Cache.save(data)
             today = t
-            lastUpdated = Date()
             WidgetCenter.shared.reloadAllTimelines()
             if let g: Goal = try? await c.get("/goal/today") { goal = g.text }
             async let ck: CheckinDay? = try? c.get("/checkin/today")
@@ -128,6 +130,7 @@ final class AppState: ObservableObject {
             if let v = await gs { goals = v }
             if let v = await dg { digest = v }
             if let v = await eo { eod = v }
+            lastUpdated = Date()  // only once everything on the page has arrived
         }
     }
 

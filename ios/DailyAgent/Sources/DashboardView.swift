@@ -114,7 +114,9 @@ struct DashboardView: View {
         let items = state.digest?.plan?.items ?? []
         return VStack(alignment: .leading, spacing: 2) {
             cardHead("today's plan", items.isEmpty ? "" : "\(items.filter(\.done).count) of \(items.count)").padding(.bottom, 2)
-            if items.isEmpty {
+            if items.isEmpty && state.digest == nil && !state.offline {
+                LoadingBars(rows: 3)
+            } else if items.isEmpty {
                 Text(state.digest?.plan?.logged == false ? "no plan logged, what's the schedule today?" : state.waitingText)
                     .font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 6)
             }
@@ -157,7 +159,8 @@ struct DashboardView: View {
                     Button("\(issues) \(issues == 1 ? "notice" : "notices")") { state.jumpTo = .settings }.foregroundStyle(Theme.accent)
                     Text("·")
                 }
-                if let at = state.lastUpdated { Text((state.offline ? "offline, " : "updated ") + timeText(at)) }
+                if state.loading { Text("updating").modifier(Shimmer(active: true)) }
+                else if let at = state.lastUpdated { Text((state.offline ? "offline, " : "updated ") + timeText(at)) }
             }
             .buttonStyle(.plain)
             if let p = state.problem, state.today != nil { Text(p).lineLimit(1) }
@@ -338,7 +341,15 @@ struct RepsCard: View {
                         Button("remove", systemImage: "trash", role: .destructive) { removing = g }
                     }
                 }
-                if inputs.count < 3 {
+                if inputs.isEmpty && state.loading {
+                    ForEach(0..<3, id: \.self) { _ in
+                        VStack(spacing: 4) {
+                            Circle().fill(Theme.card2).frame(width: 34, height: 34)
+                            Capsule().fill(Theme.card2).frame(width: 30, height: 8)
+                        }
+                        .frame(maxWidth: .infinity).modifier(Shimmer(active: true))
+                    }
+                } else if inputs.count < 3 {
                     Button { adding = true } label: {
                         VStack(spacing: 4) {
                             Ring(size: 34, stroke: 2, fraction: 0, label: "+")
@@ -761,5 +772,20 @@ struct FocusSheet: View {
         Task {
             if await state.saveFocus(cleaned) { dismiss() } else { saving = false }
         }
+    }
+}
+
+/// Placeholder rows that shimmer while a card's data is on its way.
+struct LoadingBars: View {
+    var rows = 3
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(0..<rows, id: \.self) { i in
+                Capsule().fill(Theme.card2).frame(height: 10).frame(maxWidth: i == rows - 1 ? 140 : .infinity)
+            }
+        }
+        .padding(.vertical, 6)
+        .modifier(Shimmer(active: true))
+        .accessibilityLabel("loading")
     }
 }
