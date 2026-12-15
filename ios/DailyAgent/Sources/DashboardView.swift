@@ -113,7 +113,7 @@ struct DashboardView: View {
     private var plan: some View {
         let items = state.digest?.plan?.items ?? []
         return VStack(alignment: .leading, spacing: 2) {
-            cardHead("today's plan", items.isEmpty ? "" : "\(items.filter(\.done).count) of \(items.count)").padding(.bottom, 2)
+            cardHead(state.digest?.plan?.auto == true ? "today's plan · from calendar and tasks" : "today's plan", items.isEmpty ? "" : "\(items.filter(\.done).count) of \(items.count)").padding(.bottom, 2)
             if items.isEmpty && state.digest == nil && !state.offline {
                 LoadingBars(rows: 3)
             } else if items.isEmpty {

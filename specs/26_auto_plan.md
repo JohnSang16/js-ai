@@ -1,0 +1,23 @@
+# 26: today's plan fills itself in
+
+## Why
+The plan card only shows what `/daily full` wrote under today's date in `personal/today-plan.md`. On days nobody ran it, the card is empty. A plan built from what the agent already knows is better than nothing.
+
+## Behavior
+1. When `personal/today-plan.md` has items under today's date, `GET /digest` returns them exactly as before. A written plan always wins.
+2. When it has none, `plan` is built from:
+   - today's timed calendar events (local date, not all day, not cancelled), in start order, at most 4, written as `"2:00 pm Lab"`. An event that has already ended is `done: true`.
+   - then the top 3 tasks of the normal ranking (spec 03), by title, `done: false`.
+3. A built plan carries `"auto": true` and `"logged": false`. The app labels it as coming from the calendar and tasks.
+4. If there are no events and no tasks, the plan stays `{"logged": false, "items": []}`.
+5. Plain code builds it. No LLM call.
+
+## Acceptance criteria
+- AC26.1 A dated plan in the vault is returned unchanged, with no `auto` key.
+- AC26.2 With no plan for today, events come first in start order, then the top 3 ranked tasks.
+- AC26.3 All day, cancelled and other day events are left out; at most 4 events.
+- AC26.4 Ended events are `done: true`.
+- AC26.5 Nothing to build from leaves the empty, not logged plan.
+
+## Open questions
+None.

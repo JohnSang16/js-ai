@@ -146,6 +146,7 @@ struct PlanItem: Codable, Equatable, Identifiable {
 struct DigestPlan: Codable, Equatable {
     var logged: Bool
     var items: [PlanItem]
+    var auto: Bool?  // spec 26: built from the calendar and tasks, nothing was written for today
 }
 
 struct DigestDeadline: Codable, Equatable, Identifiable {

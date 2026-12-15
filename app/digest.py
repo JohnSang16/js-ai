@@ -63,6 +63,31 @@ def read_plan(text: str | None, today: str) -> dict:
     return {"logged": bool(items), "items": items}
 
 
+def auto_plan(events, task_titles: list[str], now, tz) -> dict:
+    """Spec 26: today's timed events (max 4, start order) then the top 3 task titles."""
+    today = now.astimezone(tz).date()
+    todays = sorted(
+        (
+            e
+            for e in events
+            if not e.all_day
+            and e.status != "cancelled"
+            and e.start_at.astimezone(tz).date() == today
+        ),
+        key=lambda e: e.start_at,
+    )[:4]
+    items = [
+        {
+            "text": f"{e.start_at.astimezone(tz):%-I:%M %p}".lower() + f" {e.title}",
+            "done": e.end_at <= now,
+        }
+        for e in todays
+    ] + [{"text": t, "done": False} for t in task_titles[:3]]
+    return (
+        {"logged": False, "items": items, "auto": True} if items else {"logged": False, "items": []}
+    )
+
+
 def read_plan_from_vault(vault_path: str, today: str) -> dict:
     return read_plan(_read(vault_path, "personal/today-plan.md"), today)
 

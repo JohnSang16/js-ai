@@ -10,6 +10,7 @@ from app.api.today import _warnings, iso
 from app.auth import require_token
 from app.clock import Clock, get_clock
 from app.digest import (
+    auto_plan,
     read_identity,
     read_lines,
     read_plan_from_vault,
@@ -68,6 +69,7 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
             cfg,
         )
         by_id = {t.id: t for t in tasks}
+        top_titles = [by_id[r.task_id].title for r in result.ranked[:3]]
         dated = [by_id[r.task_id] for r in result.ranked if by_id[r.task_id].due_at]
         # spec 15: an OA invite with no stated deadline is do first, never given an invented date
         dated = [t for t in tasks if t.source == "gmail" and t.due_at is None] + dated
@@ -81,6 +83,9 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
     vault_path = resolved_vault_path(st)
     lines = read_lines(vault_path)
     today = now.astimezone(tz).date().isoformat()
+    plan = read_plan_from_vault(vault_path, today)
+    if not plan["logged"]:
+        plan = auto_plan(events, top_titles, now, tz)  # spec 26
     past = dated[CAP - 1].due_at if len(dated) > CAP else None
     past = past.astimezone(tz) if past else None
     return {
@@ -94,7 +99,7 @@ def digest(request: Request, clock: Clock = Depends(get_clock)):
         else lines.get("focus"),
         "why": read_why_from_vault(vault_path),
         "identity": read_identity(vault_path),
-        "plan": read_plan_from_vault(vault_path, today),
+        "plan": plan,
         "deadlines": [
             {
                 "id": t.id,

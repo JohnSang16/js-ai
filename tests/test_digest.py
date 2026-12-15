@@ -182,3 +182,72 @@ def test_ac15_23_undated_oa_invite_goes_first(tmp_path):
     first = j["deadlines"][0]
     assert first["title"] == "Beta online assessment" and first["due_local"] == "no deadline given"
     assert len(j["deadlines"]) == 7 and j["overflow"] == 2
+
+
+def _event(app, title, start_h, end_h, day=19, all_day=False, status="confirmed"):
+    from app.models import Event
+
+    s = datetime(2026, 11, day, start_h, 0, tzinfo=UTC)
+    with app.state.session_factory() as db:
+        db.add(
+            Event(
+                source="google_calendar",
+                source_ref=title,
+                calendar_id="c",
+                title=title,
+                start_at=s,
+                end_at=s.replace(hour=end_h),
+                all_day=all_day,
+                status=status,
+                updated_at=NOW,
+                last_seen_at=NOW,
+            )
+        )
+        db.commit()
+
+
+def test_ac26_1_a_written_plan_wins_with_no_auto_flag(tmp_path):
+    app, c = build(tmp_path, {"personal/today-plan.md": PLAN})
+    _event(app, "Lab", 19, 20)
+    plan = c.get("/digest", headers=H).json()["plan"]
+    assert plan["logged"] is True and "auto" not in plan
+    assert [i["text"] for i in plan["items"]] == [
+        "Workout at the climbing gym",
+        "Do the lab (2 pm)",
+    ]
+
+
+def test_ac26_2_no_plan_builds_from_events_then_top_three_tasks(tmp_path):
+    app, c = build(tmp_path)
+    _event(app, "Gym", 23, 23)  # 6 pm NY
+    _event(app, "Lab", 19, 20)  # 2 pm NY, so it sorts first
+    add(app, [(f"T{i}", date(2026, 11, 20) + timedelta(days=i)) for i in range(5)])
+    plan = c.get("/digest", headers=H).json()["plan"]
+    assert plan["auto"] is True and plan["logged"] is False
+    assert [i["text"] for i in plan["items"]] == ["2:00 pm Lab", "6:00 pm Gym", "T0", "T1", "T2"]
+
+
+def test_ac26_3_skips_all_day_cancelled_and_other_days_caps_at_four(tmp_path):
+    app, c = build(tmp_path)
+    _event(app, "Holiday", 5, 6, all_day=True)
+    _event(app, "Cancelled", 15, 16, status="cancelled")
+    _event(app, "Tomorrow", 15, 16, day=20)
+    for h in range(14, 20):
+        _event(app, f"E{h}", h, h + 1)
+    texts = [i["text"] for i in c.get("/digest", headers=H).json()["plan"]["items"]]
+    assert len(texts) == 4 and not any(
+        w in str(texts) for w in ("Holiday", "Cancelled", "Tomorrow")
+    )
+
+
+def test_ac26_4_ended_events_are_done(tmp_path):
+    app, c = build(tmp_path)
+    _event(app, "Morning", 14, 15)  # ended before NOW (21:00 UTC)
+    _event(app, "Night", 23, 23)
+    items = c.get("/digest", headers=H).json()["plan"]["items"]
+    assert [i["done"] for i in items] == [True, False]
+
+
+def test_ac26_5_nothing_to_build_from_stays_empty(tmp_path):
+    app, c = build(tmp_path)
+    assert c.get("/digest", headers=H).json()["plan"] == {"logged": False, "items": []}
