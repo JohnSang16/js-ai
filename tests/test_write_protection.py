@@ -110,7 +110,11 @@ def test_redirect_is_not_followed(audit):
 
 # AC17.5, 17.7, 17.8
 def test_AC17_5_and_8_no_write_calls_in_repo():
+    # spec 32: the one approved git write, the vault activity log
+    allowed = {"app/activity.py"}
     for f in wc.py_files("app", "scripts"):
+        if f.as_posix().endswith(tuple(allowed)):
+            continue
         assert not wc.write_calls(f.read_text()), f
 
 

@@ -69,6 +69,15 @@ struct SettingsView: View {
                     Text(state.reminderStatus).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
                 }
                 VStack(alignment: .leading, spacing: 10) {
+                    sectionLabel("activity log")
+                    Text("what you do here goes into daily-agent-logs/activity.md in your vault, pushed every night at 11:55.")
+                        .font(.geist(size: 13.5)).foregroundStyle(Theme.secondary)
+                    PillButton(label: state.logStatus == "pushing." ? "pushing" : "push log now") { Task { await state.pushLog() } }
+                    if !state.logStatus.isEmpty {
+                        Text(state.logStatus).font(.geist(size: 12.5)).foregroundStyle(Theme.secondary)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 10) {
                     sectionLabel("nightly check-in")
                     Toggle(isOn: $nightly) {
                         Text("9 pm reminder: did #1 happen?").font(.geist(size: 15)).foregroundStyle(Theme.body)

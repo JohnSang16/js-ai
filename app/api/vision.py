@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app import activity
 from app.auth import require_token
 from app.clock import Clock, get_clock
 from app.models import VisionPhoto
@@ -48,7 +49,14 @@ async def add_photo(request: Request, caption: str = "", clock: Clock = Depends(
         p = VisionPhoto(file=name, caption=caption.strip()[:120], created_at=clock.now())
         db.add(p)
         db.commit()
-        return {"id": p.id, "caption": p.caption}
+        out = {"id": p.id, "caption": p.caption}
+    activity.record(
+        request.app.state.session_factory,
+        clock.now(),
+        "vision_add",
+        "vision board: added a photo" + (f" ({out['caption']})" if out["caption"] else ""),
+    )
+    return out
 
 
 def _get(db, pid: int) -> VisionPhoto:
@@ -75,10 +83,16 @@ def caption_photo(pid: int, body: CaptionIn, request: Request):
 
 
 @router.delete("/vision/{pid}", status_code=204)
-def delete_photo(pid: int, request: Request):
+def delete_photo(pid: int, request: Request, clock: Clock = Depends(get_clock)):
     with request.app.state.session_factory() as db:
         p = _get(db, pid)
         (_dir(request) / p.file).unlink(missing_ok=True)
         db.delete(p)
         db.commit()
+    activity.record(
+        request.app.state.session_factory,
+        clock.now(),
+        "vision_remove",
+        "vision board: removed a photo",
+    )
     return Response(status_code=204)

@@ -4,10 +4,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
+from app.activity import nightly_tick
 from app.agent.driver import KernelDriver
 from app.agent.llm import AgentLlm
 from app.agent.loop import Agent
 from app.agent.solver import Solver
+from app.api import (
+    activity as activity_api,
+)
 from app.api import (
     agent,
     ask,
@@ -70,6 +74,16 @@ def create_app(
                 args=(app.state.runner.run_all, settings.sync_interval_minutes * 60, stop),
                 daemon=True,
             ).start()
+            if settings.obsidian_vault_path:  # spec 32: nightly push of the activity log
+                threading.Thread(
+                    target=scheduler_loop,
+                    args=(
+                        lambda: nightly_tick(settings, app.state.session_factory, SystemClock()),
+                        60,
+                        stop,
+                    ),
+                    daemon=True,
+                ).start()
         yield
         stop.set()
 
@@ -132,6 +146,7 @@ def create_app(
     app.include_router(goals.router)
     app.include_router(vision.router)
     app.include_router(queue.router)
+    app.include_router(activity_api.router)
     app.include_router(chats.router)
     app.include_router(eod.router)
     app.include_router(agent.router)

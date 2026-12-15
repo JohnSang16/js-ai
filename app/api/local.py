@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 
+from app import activity
 from app.auth import require_token
 from app.clock import Clock, get_clock
 from app.models import DailyGoal, Event, Task
@@ -253,9 +254,18 @@ def snooze(task_id: int, body: SnoozeIn, request: Request, clock: Clock = Depend
 
 
 @router.post("/tasks/{task_id}/done")
-def done(task_id: int, request: Request, clock: Clock = Depends(get_clock)):
+def done(
+    task_id: int,
+    request: Request,
+    top: bool = False,
+    reminder: bool = False,
+    clock: Clock = Depends(get_clock),
+):
     with request.app.state.session_factory() as db:
         t = _task(db, task_id)
         t.status, t.locally_done, t.updated_at = "done", True, clock.now()
         db.commit()
+        line = f"done: {t.title} ({activity.label(t.source)})"
+    line += ", was my #1" * top + ", completed in Apple Reminders" * reminder
+    activity.record(request.app.state.session_factory, clock.now(), "done", line)
     return {"id": task_id, "status": "done"}

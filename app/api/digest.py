@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app import activity
 from app.api.today import _warnings, iso
 from app.auth import require_token
 from app.clock import Clock, get_clock
@@ -130,11 +131,15 @@ class FocusIn(BaseModel):
 
 
 @router.put("/digest/focus")
-def put_focus(body: FocusIn, request: Request):
+def put_focus(body: FocusIn, request: Request, clock: Clock = Depends(get_clock)):
     """Rewrites the FOCUS line in the real vault, never the read only checkout."""
     st = request.app.state.settings
     path = st.obsidian_vault_path or resolved_vault_path(st)
-    write_focus_to_vault(path, [i[:200] for i in body.items[:10]])
+    items = [i[:200] for i in body.items[:10]]
+    write_focus_to_vault(path, items)
+    activity.record(
+        request.app.state.session_factory, clock.now(), "focus", "focus set: " + "; ".join(items)
+    )
     return {"focus": read_lines(path).get("focus")}
 
 
@@ -157,9 +162,18 @@ def tick_plan(index: int, body: PlanTickIn, request: Request, clock: Clock = Dep
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(set_plan_item(text, today, plan["items"], index, body.done))
     task_id = plan["items"][index].get("task_id")
-    if body.done and task_id:
-        with request.app.state.session_factory() as db:
-            if t := db.get(Task, task_id):
+    src = ""
+    with request.app.state.session_factory() as db:
+        if task_id and (t := db.get(Task, task_id)):
+            src = f" ({activity.label(t.source)})"
+            if body.done:
                 t.status, t.locally_done, t.updated_at = "done", True, clock.now()
                 db.commit()
+    verb = "ticked" if body.done else "unticked"
+    activity.record(
+        request.app.state.session_factory,
+        clock.now(),
+        "plan_tick",
+        f"{verb} plan: {plan['items'][index]['text']}{src}",
+    )
     return {"index": index, "done": body.done}

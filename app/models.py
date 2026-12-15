@@ -363,3 +363,14 @@ class ChatRecord(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)  # the app's UUID
     body: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class ActivityEvent(Base):
+    """Spec 32: one thing I did in the app, pushed to the vault's activity log."""
+
+    __tablename__ = "activity"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    kind: Mapped[str] = mapped_column(String)
+    text: Mapped[str] = mapped_column(Text)

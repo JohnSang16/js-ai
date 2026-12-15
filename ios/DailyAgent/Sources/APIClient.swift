@@ -48,9 +48,9 @@ struct APIClient {
         try makeDecoder().decode(T.self, from: try await run(try request("GET", path, query: query)))
     }
 
-    func send(_ method: String, _ path: String, json: [String: Any]? = nil) async throws {
+    func send(_ method: String, _ path: String, json: [String: Any]? = nil, query: [URLQueryItem] = []) async throws {
         let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }
-        _ = try await run(try request(method, path, body: body))
+        _ = try await run(try request(method, path, query: query, body: body))
     }
 
     /// A POST that returns a body (ask), unlike send.

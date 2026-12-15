@@ -100,7 +100,7 @@ struct CalendarView: View {
                 if due(selected) { Text("something due").font(.geist(size: 12)).foregroundStyle(Theme.tertiary) }
             }
             if !state.weekLoaded {
-                Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+                Waiting()
             } else if rows.isEmpty && blocks.isEmpty {
                 Text("nothing booked. a good day for deep work.").font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 8).padding(.horizontal, 2)
             }

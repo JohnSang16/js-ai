@@ -358,6 +358,24 @@ final class AppState: ObservableObject {
         if let v: Digest = try? await client?.get("/digest") { digest = v }
     }
 
+    @Published var logStatus = ""
+
+    /// Spec 32: push the activity log to the vault now, not just at 23:55.
+    func pushLog() async {
+        logStatus = "pushing."
+        struct R: Decodable { let actions: Int; let pushed: Bool }
+        do {
+            guard let c = client else { return }
+            let r: R = try await c.post("/activity/push", json: [:])
+            logStatus = r.pushed ? "pushed \(r.actions) action\(r.actions == 1 ? "" : "s") to the vault." : "saved in the vault, git push failed. it retries tonight."
+        } catch { logStatus = "couldn't push the log." }
+    }
+
+    /// Spec 32: things only the phone sees (closing log today).
+    func logAction(_ kind: String, _ text: String) {
+        Task { try? await client?.send("POST", "/activity", json: ["kind": kind, "text": text]) }
+    }
+
     func done(_ id: Int) async {
         let wasTop = today?.topTask?.id == id
         let reminder = (today?.ranked.first { $0.id == id })?.reminderId
@@ -367,7 +385,8 @@ final class AppState: ObservableObject {
         confetti += wasTop ? 2 : 1
         celebrate(wasTop ? "#1 done. that's the day won." : "that's the type of person you are.")
         if let reminder { Task.detached { await ReminderCompleter.complete(reminder) } }
-        await call { c in try await c.send("POST", "/tasks/\(id)/done") }
+        let flags = [URLQueryItem(name: "top", value: "\(wasTop)"), URLQueryItem(name: "reminder", value: "\(reminder != nil)")]
+        await call { c in try await c.send("POST", "/tasks/\(id)/done", query: flags) }
         await refresh()
     }
 

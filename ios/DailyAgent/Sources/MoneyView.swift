@@ -66,7 +66,7 @@ struct MoneyOverviewView: View {
                 if let r = state.recurring, !r.items.isEmpty { bills(r).reveal(4) }
             }
         } else {
-            Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary).padding(.top, 8)
+            Waiting().padding(.top, 8)
         }
     }
 
@@ -578,7 +578,7 @@ struct ActivityView: View {
                     .reveal(i)
                 }
             } else {
-                Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+                Waiting()
             }
         }
         .sheet(isPresented: $showBanks) { BanksSheet().environmentObject(state) }

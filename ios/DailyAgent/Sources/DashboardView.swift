@@ -35,8 +35,11 @@ struct DashboardView: View {
                     HeroCard(task: first, block: t.topTask?.id == first.id ? t.topTask?.suggestedBlock : nil,
                              ifThen: state.checkin?.today.ifThen) { picked = first }.reveal(2)
                 } else {
-                    Text(state.today == nil ? state.waitingText : "nothing due. a good day for deep work.")
-                        .font(.geist(size: 13)).foregroundStyle(Theme.secondary).card().reveal(2)
+                    Group {
+                        if state.today == nil { Waiting() } else {
+                            Text("nothing due. a good day for deep work.").font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+                        }
+                    }.card().reveal(2)
                 }
                 focus.reveal(3)
                 plan.reveal(3)
@@ -73,6 +76,7 @@ struct DashboardView: View {
             if (checkinDue(Date(), answered: false) && eodClosedDay != dayKey()) || eodForced {
                 EodCard(eod: e) {
                     withAnimation(Theme.spring) { eodForced = false; eodClosedDay = dayKey() }
+                    state.logAction("eod_closed", "log today closed")
                 }
             }
         }
@@ -786,6 +790,19 @@ struct FocusSheet: View {
         saving = true
         Task {
             if await state.saveFocus(cleaned) { dismiss() } else { saving = false }
+        }
+    }
+}
+
+/// The one loading look on every screen: shimmer bars, or the reason when it can't load.
+struct Waiting: View {
+    @EnvironmentObject var state: AppState
+    var rows = 3
+    var body: some View {
+        if state.offline || state.problem != nil {
+            Text(state.waitingText).font(.geist(size: 13)).foregroundStyle(Theme.secondary)
+        } else {
+            LoadingBars(rows: rows)
         }
     }
 }

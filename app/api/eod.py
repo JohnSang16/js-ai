@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
+from app import activity
 from app.auth import require_token
 from app.clock import Clock, get_clock
 from app.models import DailyGoal, EodEntry, Task
@@ -75,10 +76,8 @@ def put_eod(body: EodIn, request: Request, clock: Clock = Depends(get_clock)):
         db.merge(EodEntry(day=today.isoformat(), bullets=bullets, logged_at=now))
         db.commit()
     content = (
-        f"# {today.isoformat()}\n\n"
-        f"tasks done: {done}\n"
-        f"goal: {goal or '(none set)'}\n\n"
-        f"{bullets}\n"
+        f"# {today.isoformat()}\n\ntasks done: {done}\ngoal: {goal or '(none set)'}\n\n{bullets}\n"
     )
     write_eod_log(request.app.state.settings.obsidian_vault_path, today.isoformat(), content)
+    activity.record(request.app.state.session_factory, now, "eod_saved", "log today saved")
     return {"date": today.isoformat(), "answered": True, "bullets": bullets}

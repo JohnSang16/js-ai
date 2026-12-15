@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app import activity
 from app.auth import require_token
 from app.clock import Clock, get_clock
 from app.models import DailyCheckin, Goal, GoalLog
@@ -99,7 +100,11 @@ def put_checkin(body: CheckinIn, request: Request, clock: Clock = Depends(get_cl
         c.updated_at = clock.now()
         db.merge(c)
         db.commit()
-        return _checkin(db.get(DailyCheckin, day))
+        out = _checkin(db.get(DailyCheckin, day))
+    activity.record(
+        request.app.state.session_factory, clock.now(), "checkin", "morning check in saved"
+    )
+    return out
 
 
 class GoalIn(BaseModel):
