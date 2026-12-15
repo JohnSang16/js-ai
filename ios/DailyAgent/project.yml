@@ -9,12 +9,19 @@ settings:
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: R9VQ4XWFKJ
 targets:
   DailyAgent:
     type: application
     platform: iOS
     sources:
       - Sources
+    dependencies:
+      - target: TopTaskWidget
+    entitlements:
+      path: DailyAgent.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.johnsang.dailyagent]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnsang.dailyagent
@@ -42,6 +49,36 @@ targets:
         NSMicrophoneUsageDescription: Lets you dictate a question to your agent. Audio stays on this phone.
         NSSpeechRecognitionUsageDescription: Turns your dictated question into text on this phone. Nothing is sent until you tap send.
         NSRemindersFullAccessUsageDescription: Sends the title, due date and done state of your open reminders to your own agent. Nothing is changed in Reminders.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+  TopTaskWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Sources/Models.swift
+      - Sources/APIClient.swift
+      - Sources/Keychain.swift
+      - Sources/Fonts/Geist.ttf
+    entitlements:
+      path: TopTaskWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.johnsang.dailyagent]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.johnsang.dailyagent.widget
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: js ai
+        UIAppFonts: [Geist.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:

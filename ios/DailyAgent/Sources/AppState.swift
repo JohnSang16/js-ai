@@ -1,3 +1,4 @@
+import WidgetKit
 import Foundation
 import SwiftUI
 import UserNotifications
@@ -61,6 +62,7 @@ final class AppState: ObservableObject {
     private var wins = 0
 
     init() {
+        Keychain.shareWithWidget()
         if let (t, at) = Cache.load() { today = t; lastUpdated = at }
         configured = client != nil
     }
@@ -116,6 +118,7 @@ final class AppState: ObservableObject {
             Cache.save(data)
             today = t
             lastUpdated = Date()
+            WidgetCenter.shared.reloadAllTimelines()
             if let g: Goal = try? await c.get("/goal/today") { goal = g.text }
             async let ck: CheckinDay? = try? c.get("/checkin/today")
             async let gs: [GoalItem]? = try? c.get("/goals")
